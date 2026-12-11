@@ -333,10 +333,12 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
+// ---------- 1. Custom High-Contrast Industrial Studio HDRI Environment ----------
+// Bright studio dome + softboxes + subtle contrast bands so stainless steel reflects bright silver from every angle
 function createIndustrialStudioEnv(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x0c1118);
+  envScene.background = new THREE.Color(0x6e7b8b);
 
   const addPanel = (color, intensity, w, h, pos, rot) => {
     const m = new THREE.Mesh(
@@ -347,21 +349,33 @@ function createIndustrialStudioEnv(renderer) {
     m.rotation.set(...rot);
     envScene.add(m);
   };
-  addPanel(0xfff7eb, 3.2, 18, 4, [0, 12, 0], [Math.PI / 2, 0, 0]);
-  addPanel(0xd8e8ff, 2.4, 16, 3.5, [0, 10, -10], [Math.PI / 3, 0, 0]);
-  addPanel(0xffe9cc, 2.8, 12, 7, [14, 5, 8], [0, -Math.PI / 2.6, 0]);
-  addPanel(0x8ec5ff, 2.2, 14, 6, [-14, 6, -6], [0, Math.PI / 2.5, 0]);
-  addPanel(0x1f2836, 0.9, 30, 30, [0, -8, 0], [-Math.PI / 2, 0, 0]);
+  // Overhead bright skylight panels
+  addPanel(0xffffff, 2.8, 24, 10, [0, 12, 0], [Math.PI / 2, 0, 0]);
+  addPanel(0xe6f0ff, 2.2, 22, 7, [0, 10, -11], [Math.PI / 3, 0, 0]);
+  addPanel(0xfff7ec, 2.0, 20, 7, [0, 10, 11], [-Math.PI / 3, 0, 0]);
+  // Warm & cool side softboxes for crisp stainless specular highlights
+  addPanel(0xfff1dc, 2.4, 16, 9, [14, 5, 8], [0, -Math.PI / 2.6, 0]);
+  addPanel(0xb8dcff, 2.1, 16, 8, [-14, 6, -6], [0, Math.PI / 2.5, 0]);
+  addPanel(0xdde7f2, 1.6, 16, 7, [-12, 5, 10], [0, Math.PI / 4, 0]);
+  // Narrow dark contrast strips (gives real metallic sheen without darkening bolts)
+  addPanel(0x1f2835, 1.0, 24, 2.2, [0, 2.5, -14], [0, 0, 0]);
+  addPanel(0x252f3e, 1.0, 24, 2.2, [14, 2.5, 0], [0, -Math.PI / 2, 0]);
+  // Medium-bright floor bounce so underside of bolts & flanges stay bright silver
+  addPanel(0x525e6e, 1.15, 36, 36, [0, -8, 0], [-Math.PI / 2, 0, 0]);
 
-  const rt = pmrem.fromScene(envScene, 0.035);
+  const rt = pmrem.fromScene(envScene, 0.04);
   pmrem.dispose();
   return rt.texture;
 }
 
+// ---------- 2. World-Scale Box-Projected UVs (Fixes missing IFC UVs!) ----------
 function generateBoxUVs(geometry, scale = 1.6) {
   const pos = geometry.attributes.position;
   let norm = geometry.attributes.normal;
-  if (!norm) { geometry.computeVertexNormals(); norm = geometry.attributes.normal; }
+  if (!norm) {
+    geometry.computeVertexNormals();
+    norm = geometry.attributes.normal;
+  }
   const uvs = new Float32Array(pos.count * 2);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -370,18 +384,23 @@ function generateBoxUVs(geometry, scale = 1.6) {
     if (ny >= nx && ny >= nz) { u = x * scale; v = z * scale; }
     else if (nx >= ny && nx >= nz) { u = z * scale; v = y * scale; }
     else { u = x * scale; v = y * scale; }
-    uvs[i * 2] = u; uvs[i * 2 + 1] = v;
+    uvs[i * 2] = u;
+    uvs[i * 2 + 1] = v;
   }
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
 }
 
+// ---------- 3. Procedural Real Industrial PBR Texture Maps (512x512) ----------
 function makeNoiseHeight(size, freq1 = 1, freq2 = 0.35, streaks = 0) {
   const h = new Float32Array(size * size);
+  // Seeded pseudo-random for consistent clean look
   let s = 1337;
   const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  // Coarse patches + fine micro-grain
   const coarse = 32;
   const grid = new Float32Array(coarse * coarse);
   for (let i = 0; i < grid.length; i++) grid[i] = rnd();
+
   for (let y = 0; y < size; y++) {
     const rowStreak = streaks > 0 ? (rnd() - 0.5) * streaks : 0;
     for (let x = 0; x < size; x++) {
@@ -389,33 +408,44 @@ function makeNoiseHeight(size, freq1 = 1, freq2 = 0.35, streaks = 0) {
       const x0 = Math.floor(gx) % coarse, y0 = Math.floor(gy) % coarse;
       const x1 = (x0 + 1) % coarse, y1 = (y0 + 1) % coarse;
       const fx = gx - Math.floor(gx), fy = gy - Math.floor(gy);
-      const v0 = grid[y0 * coarse + x0] + (grid[y0 * coarse + x1] - grid[y0 * coarse + x0]) * fx;
-      const v1 = grid[y1 * coarse + x0] + (grid[y1 * coarse + x1] - grid[y1 * coarse + x0]) * fx;
+      const v00 = grid[y0 * coarse + x0], v10 = grid[y0 * coarse + x1];
+      const v01 = grid[y1 * coarse + x0], v11 = grid[y1 * coarse + x1];
+      const v0 = v00 + (v10 - v00) * fx;
+      const v1 = v01 + (v11 - v01) * fx;
       const low = v0 + (v1 - v0) * fy;
-      h[y * size + x] = Math.max(0, Math.min(1, low * freq2 + rnd() * freq1 + rowStreak));
+      const high = rnd();
+      h[y * size + x] = Math.max(0, Math.min(1, low * freq2 + high * freq1 + rowStreak));
     }
   }
   return h;
 }
 
 function heightToNormalTexture(h, size, strength = 2.0, repeat = 1) {
-  const c = document.createElement('canvas'); c.width = c.height = size;
-  const ctx = c.getContext('2d'); const img = ctx.createImageData(size, size);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const l = h[y * size + ((x - 1 + size) % size)], r = h[y * size + ((x + 1) % size)];
-      const u = h[((y - 1 + size) % size) * size + x], d = h[((y + 1) % size) * size + x];
-      const dx = (l - r) * strength, dy = (u - d) * strength, dz = 1.0;
+      const l = h[y * size + ((x - 1 + size) % size)];
+      const r = h[y * size + ((x + 1) % size)];
+      const u = h[((y - 1 + size) % size) * size + x];
+      const d = h[((y + 1) % size) * size + x];
+      const dx = (l - r) * strength;
+      const dy = (u - d) * strength;
+      const dz = 1.0;
       const inv = 1.0 / Math.hypot(dx, dy, dz);
       const idx = (y * size + x) * 4;
-      img.data[idx] = Math.round((dx * inv * 0.5 + 0.5) * 255);
+      img.data[idx]     = Math.round((dx * inv * 0.5 + 0.5) * 255);
       img.data[idx + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255);
       img.data[idx + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
       img.data[idx + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
   return t;
 }
 
@@ -423,17 +453,22 @@ function buildPowderCoatMaps() {
   const size = 256;
   const h = makeNoiseHeight(size, 0.35, 0.65, 0.06);
   const normalMap = heightToNormalTexture(h, size, 0.75, 7);
+
+  // Subtle RAL 9001 electrostatic powder-coat tonal variation (neutral satin cream-grey)
   const cc = document.createElement('canvas'); cc.width = cc.height = size;
   const cctx = cc.getContext('2d'); const cimg = cctx.createImageData(size, size);
   const rc = document.createElement('canvas'); rc.width = rc.height = size;
   const rctx = rc.getContext('2d'); const rimg = rctx.createImageData(size, size);
+
   for (let i = 0; i < size * size; i++) {
-    const v = h[i], idx = i * 4;
+    const v = h[i];
+    const idx = i * 4;
     const base = 236 + Math.round((v - 0.5) * 14);
-    cimg.data[idx] = Math.min(255, base + 2);
+    cimg.data[idx]     = Math.min(255, base + 2);
     cimg.data[idx + 1] = Math.min(255, base);
     cimg.data[idx + 2] = Math.max(0, base - 6);
     cimg.data[idx + 3] = 255;
+    // Satin industrial powder-coat roughness 0.28..0.44
     const r = Math.round((0.28 + v * 0.16) * 255);
     rimg.data[idx] = rimg.data[idx + 1] = rimg.data[idx + 2] = r; rimg.data[idx + 3] = 255;
   }
@@ -446,7 +481,9 @@ function buildPowderCoatMaps() {
 function buildGalvanizedMaps() {
   const size = 256;
   const c = document.createElement('canvas'); c.width = c.height = size;
-  const ctx = c.getContext('2d'); ctx.fillStyle = '#9aa3ad'; ctx.fillRect(0, 0, size, size);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#9aa3ad'; ctx.fillRect(0, 0, size, size);
+  // Real hot-dip galvanized zinc spangle crystals
   let s = 4242;
   const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
   for (let i = 0; i < 420; i++) {
@@ -475,7 +512,8 @@ function buildBrushedBoltMaps() {
   const rc = document.createElement('canvas'); rc.width = rc.height = size;
   const rctx = rc.getContext('2d'); const rimg = rctx.createImageData(size, size);
   for (let i = 0; i < size * size; i++) {
-    const r = Math.round((0.18 + h[i] * 0.22) * 255), idx = i * 4;
+    const r = Math.round((0.18 + h[i] * 0.22) * 255);
+    const idx = i * 4;
     rimg.data[idx] = rimg.data[idx + 1] = rimg.data[idx + 2] = r; rimg.data[idx + 3] = 255;
   }
   rctx.putImageData(rimg, 0, 0);
@@ -490,7 +528,8 @@ function buildConcreteFloorTexture() {
   const h = makeNoiseHeight(size, 0.35, 0.65, 0.02);
   const img = ctx.createImageData(size, size);
   for (let i = 0; i < size * size; i++) {
-    const v = 30 + Math.round(h[i] * 18), idx = i * 4;
+    const v = 30 + Math.round(h[i] * 18);
+    const idx = i * 4;
     img.data[idx] = v; img.data[idx + 1] = v + 5; img.data[idx + 2] = v + 11; img.data[idx + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
@@ -499,6 +538,7 @@ function buildConcreteFloorTexture() {
   return { map, normalMap };
 }
 
+// ---------- 4. Scene, Renderer & Balanced Studio Lighting ----------
 const wrap = document.getElementById('canvas-wrap');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -513,6 +553,7 @@ wrap.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x131922);
 scene.fog = new THREE.FogExp2(0x131922, 0.010);
+
 scene.environment = createIndustrialStudioEnv(renderer);
 scene.environmentIntensity = 1.05;
 
@@ -520,6 +561,7 @@ const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerH
 camera.position.set(11.5, 7.8, 12.2);
 
 scene.add(new THREE.HemisphereLight(0xeef4ff, 0x1e2633, 0.45));
+
 const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.55);
 keyLight.position.set(14, 22, 12);
 keyLight.castShadow = true;
@@ -528,7 +570,8 @@ keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 65;
 const d = 16;
 keyLight.shadow.camera.left = -d; keyLight.shadow.camera.right = d;
 keyLight.shadow.camera.top = d; keyLight.shadow.camera.bottom = -d;
-keyLight.shadow.bias = -0.0003; keyLight.shadow.normalBias = 0.015;
+keyLight.shadow.bias = -0.0003;
+keyLight.shadow.normalBias = 0.015;
 scene.add(keyLight);
 
 const rimLight = new THREE.DirectionalLight(0x88b8f0, 0.85);
@@ -538,77 +581,147 @@ scene.add(rimLight);
 const concreteMaps = buildConcreteFloorTexture();
 const floor = new THREE.Mesh(
   new THREE.CircleGeometry(48, 64),
-  new THREE.MeshStandardMaterial({ map: concreteMaps.map, normalMap: concreteMaps.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.82, metalness: 0.06 })
+  new THREE.MeshStandardMaterial({
+    map: concreteMaps.map, normalMap: concreteMaps.normalMap, normalScale: new THREE.Vector2(0.4, 0.4),
+    roughness: 0.82, metalness: 0.06
+  })
 );
-floor.rotation.x = -Math.PI / 2; floor.position.y = -0.005; floor.receiveShadow = true;
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -0.005;
+floor.receiveShadow = true;
 scene.add(floor);
 
 const grid = new THREE.GridHelper(32, 32, 0x3a4d64, 0x222e3d);
-grid.position.y = 0.003; grid.material.opacity = 0.45; grid.material.transparent = true;
+grid.position.y = 0.003;
+grid.material.opacity = 0.45;
+grid.material.transparent = true;
 scene.add(grid);
 
 const orbit = new OrbitControls(camera, renderer.domElement);
-orbit.enableDamping = true; orbit.dampingFactor = 0.07;
-orbit.maxPolarAngle = Math.PI * 0.495; orbit.minDistance = 0.30; orbit.maxDistance = 60;
+orbit.enableDamping = true;
+orbit.dampingFactor = 0.07;
+orbit.maxPolarAngle = Math.PI * 0.495;
+orbit.minDistance = 0.30;
+orbit.maxDistance = 60;
 orbit.target.set(0, 3.2, 0);
 
 const transform = new TransformControls(camera, renderer.domElement);
-transform.setSize(0.85); transform.setMode('translate');
-transform.addEventListener('dragging-changed', (e) => { orbit.enabled = !e.value && currentMode !== 'walk'; });
+transform.setSize(0.85);
+transform.setMode('translate');
+transform.addEventListener('dragging-changed', (e) => {
+  orbit.enabled = !e.value && currentMode !== 'walk';
+});
 transform.addEventListener('objectChange', () => {
   if (selectedObj) {
     const rec = partRecords.get(selectedObj);
-    if (rec) { rec.userOffset.copy(selectedObj.position).sub(rec.basePos).sub(rec.currentExplodeOffset); updateDisplacementDisplay(rec); }
+    if (rec) {
+      rec.userOffset.copy(selectedObj.position).sub(rec.basePos).sub(rec.currentExplodeOffset);
+      updateDisplacementDisplay(rec);
+    }
   }
 });
 scene.add(transform.getHelper());
 
+// ---------- 5. Realistic Industrial Material Presets ----------
 const pcMaps = buildPowderCoatMaps();
 const galvMaps = buildGalvanizedMaps();
 const boltMaps = buildBrushedBoltMaps();
 
 const STEEL_FINISHES = {
   ral9001: new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xe5e1d6), map: pcMaps.map, normalMap: pcMaps.normalMap,
-    normalScale: new THREE.Vector2(0.16, 0.16), roughnessMap: pcMaps.roughnessMap,
-    metalness: 0.32, roughness: 0.68, clearcoat: 0.40, clearcoatRoughness: 0.26, envMapIntensity: 1.15
+    color: new THREE.Color(0xe5e1d6), // Crisp electrostatic RAL 9001 satin light grey-cream
+    map: pcMaps.map,
+    normalMap: pcMaps.normalMap,
+    normalScale: new THREE.Vector2(0.16, 0.16),
+    roughnessMap: pcMaps.roughnessMap,
+    metalness: 0.32,
+    roughness: 0.68,
+    clearcoat: 0.40,
+    clearcoatRoughness: 0.26,
+    envMapIntensity: 1.15
   }),
   galv: new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xc5cdd4), map: galvMaps.map, normalMap: galvMaps.normalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55), metalness: 0.86, roughness: 0.32,
-    clearcoat: 0.15, clearcoatRoughness: 0.25, envMapIntensity: 1.35
+    color: new THREE.Color(0xc5cdd4),
+    map: galvMaps.map,
+    normalMap: galvMaps.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    metalness: 0.86,
+    roughness: 0.32,
+    clearcoat: 0.15,
+    clearcoatRoughness: 0.25,
+    envMapIntensity: 1.35
   }),
   raw: new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x636c77), map: pcMaps.map, normalMap: boltMaps.normalMap,
-    normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: boltMaps.roughnessMap,
-    metalness: 0.88, roughness: 0.55, envMapIntensity: 1.25
+    color: new THREE.Color(0x636c77),
+    map: pcMaps.map,
+    normalMap: boltMaps.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughnessMap: boltMaps.roughnessMap,
+    metalness: 0.88,
+    roughness: 0.55,
+    envMapIntensity: 1.25
   })
 };
 
 const MAT_BOLT_GALV = new THREE.MeshPhysicalMaterial({
-  color: new THREE.Color(0x434d59), normalMap: boltMaps.normalMap, normalScale: new THREE.Vector2(0.85, 0.85),
-  roughnessMap: boltMaps.roughnessMap, metalness: 0.94, roughness: 0.55,
-  clearcoat: 0.25, clearcoatRoughness: 0.18, envMapIntensity: 1.65
+  color: new THREE.Color(0xdce2e9), // Brushed stainless steel (A2 / AISI 304) structural bolt
+  normalMap: boltMaps.normalMap,
+  normalScale: new THREE.Vector2(0.45, 0.45),
+  roughnessMap: boltMaps.roughnessMap,
+  metalness: 0.82,
+  roughness: 0.62, // effective ~0.16..0.28 satin brushed stainless sheen
+  clearcoat: 0.25,
+  clearcoatRoughness: 0.16,
+  envMapIntensity: 1.45
 });
+
 const MAT_BOLT_ANCHOR = new THREE.MeshPhysicalMaterial({
-  color: new THREE.Color(0xb4bec8), normalMap: boltMaps.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
-  roughnessMap: boltMaps.roughnessMap, metalness: 0.96, roughness: 0.45, envMapIntensity: 1.75
+  color: new THREE.Color(0xe6ecf2), // Bright stainless steel (A4 / AISI 316) Hilti anchor
+  normalMap: boltMaps.normalMap,
+  normalScale: new THREE.Vector2(0.40, 0.40),
+  roughnessMap: boltMaps.roughnessMap,
+  metalness: 0.85,
+  roughness: 0.55,
+  clearcoat: 0.30,
+  clearcoatRoughness: 0.14,
+  envMapIntensity: 1.55
 });
+
 const MAT_ROOF_PLATE = new THREE.MeshPhysicalMaterial({
-  color: new THREE.Color(0xa82b24), normalMap: pcMaps.normalMap, normalScale: new THREE.Vector2(0.65, 0.65),
-  roughnessMap: pcMaps.roughnessMap, metalness: 0.48, roughness: 0.72, clearcoat: 0.22, envMapIntensity: 1.15
+  color: new THREE.Color(0xa82b24), // Industrial red-oxide weld plate (Mark 1126)
+  normalMap: pcMaps.normalMap,
+  normalScale: new THREE.Vector2(0.65, 0.65),
+  roughnessMap: pcMaps.roughnessMap,
+  metalness: 0.48,
+  roughness: 0.72,
+  clearcoat: 0.22,
+  envMapIntensity: 1.15
 });
+
 const MAT_TRUSS = new THREE.MeshStandardMaterial({
-  color: new THREE.Color(0x475464), metalness: 0.65, roughness: 0.45, transparent: true, opacity: 0.36
+  color: new THREE.Color(0x475464),
+  metalness: 0.65,
+  roughness: 0.45,
+  transparent: true,
+  opacity: 0.36
 });
 
-const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x1a222d, transparent: true, opacity: 0.26 });
-const BOLT_EDGE_MAT = new THREE.LineBasicMaterial({ color: 0x0b0f14, transparent: true, opacity: 0.48 });
+const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x1a222d, transparent: true, opacity: 0.24 });
+const BOLT_EDGE_MAT = new THREE.LineBasicMaterial({ color: 0x5d6876, transparent: true, opacity: 0.22 });
 
-let currentMode = 'orbit', currentFilter = 'all', currentFinish = 'ral9001';
-let selectedObj = null, modelRoot = null, projectMeta = null;
-const partRecords = new Map(), allClickable = [];
-let explodeAmount = 0, playingSeq = false, seqProgress = 0, camAnim = null;
+// ---------- State ----------
+let currentMode = 'orbit';
+let currentFilter = 'all';
+let currentFinish = 'ral9001';
+let selectedObj = null;
+let modelRoot = null;
+let projectMeta = null;
+const partRecords = new Map();
+const allClickable = [];
+let explodeAmount = 0;
+let playingSeq = false;
+let seqProgress = 0;
+let camAnim = null;
 
 function flyCamera(pos, target, duration = 650) {
   camAnim = { startPos: camera.position.clone(), endPos: pos.clone(), startTgt: orbit.target.clone(), endTgt: target.clone(), t0: performance.now(), dur: duration };
@@ -622,8 +735,12 @@ gltfLoader.setDRACOLoader(dracoLoader);
 async function initApp() {
   const params = new URLSearchParams(location.search);
   let catalog = null;
-  try { catalog = await (await fetch('./projects/catalog.json')).json(); }
-  catch (e) { catalog = { defaultProject: '2026-130-aquacity-poprad', projects: [{ id: '2026-130-aquacity-poprad', name: 'AquaCity Poprad', year: 2026, path: 'projects/2026/130-aquacity-poprad' }] }; }
+  try {
+    const r = await fetch('./projects/catalog.json');
+    catalog = await r.json();
+  } catch (e) {
+    catalog = { defaultProject: '2026-130-aquacity-poprad', projects: [{ id: '2026-130-aquacity-poprad', name: 'AquaCity Poprad', year: 2026, path: 'projects/2026/130-aquacity-poprad' }] };
+  }
   const pid = params.get('p') || catalog.defaultProject;
   const proj = catalog.projects.find(x => x.id === pid) || catalog.projects[0];
   renderProjectList(catalog.projects, proj.id);
@@ -631,7 +748,8 @@ async function initApp() {
 }
 
 function renderProjectList(projects, activeId) {
-  const list = document.getElementById('proj-list'); list.innerHTML = '';
+  const list = document.getElementById('proj-list');
+  list.innerHTML = '';
   for (const p of projects) {
     const el = document.createElement('div');
     el.className = 'proj-item' + (p.id === activeId ? ' active' : '');
@@ -644,13 +762,18 @@ function renderProjectList(projects, activeId) {
 async function loadProject(proj) {
   const loaderEl = document.getElementById('loader');
   document.getElementById('load-title').textContent = proj.name + ' Yükleniyor...';
-  projectMeta = await (await fetch(`./${proj.path}/meta.json`)).json();
+  const metaRes = await fetch(`./${proj.path}/meta.json`);
+  projectMeta = await metaRes.json();
+
   document.getElementById('proj-title').textContent = projectMeta.project.title;
   document.getElementById('proj-sub').textContent = `${projectMeta.project.totalAssemblies} Kaynaklı Assembly · ${projectMeta.project.totalBolts} Gerçek Cıvata (${projectMeta.project.totalBoltGroups} Bağlantı)`;
 
   const gltf = await new Promise((resolve, reject) => {
     gltfLoader.load(`./${proj.path}/model.glb`, resolve, (xhr) => {
-      if (xhr.total) document.getElementById('load-sub').textContent = `İndiriliyor: %${Math.min(100, Math.round((xhr.loaded / xhr.total) * 100))} (${(xhr.loaded/1048576).toFixed(1)} MB)`;
+      if (xhr.total) {
+        const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+        document.getElementById('load-sub').textContent = `İndiriliyor: %${pct} (${(xhr.loaded/1048576).toFixed(1)} MB)`;
+      }
     }, reject);
   });
 
@@ -659,21 +782,32 @@ async function loadProject(proj) {
 
   modelRoot.traverse((obj) => {
     if (!obj.isMesh) return;
-    obj.castShadow = true; obj.receiveShadow = true;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+
     const pmeta = projectMeta.parts[obj.name] || null;
-    const isBolt = pmeta?.kind === 'bolt', isRoof = pmeta?.kind === 'roof_plate', isTruss = pmeta?.kind === 'truss';
+    const isBolt = pmeta?.kind === 'bolt';
+    const isRoof = pmeta?.kind === 'roof_plate';
+    const isTruss = pmeta?.kind === 'truss';
+
+    // Generate real world-scale Box-Projected UVs so normal/roughness/color maps actually show!
     generateBoxUVs(obj.geometry, isBolt ? 14.0 : 1.5);
 
     let baseMat = STEEL_FINISHES[currentFinish];
-    if (isBolt) baseMat = (pmeta.bolt && pmeta.bolt.diameterMm >= 20 && pmeta.bolt.lengthMm >= 90) ? MAT_BOLT_ANCHOR : MAT_BOLT_GALV;
-    else if (isRoof) baseMat = MAT_ROOF_PLATE;
-    else if (isTruss) baseMat = MAT_TRUSS;
+    if (isBolt) {
+      baseMat = (pmeta.bolt && pmeta.bolt.diameterMm >= 20 && pmeta.bolt.lengthMm >= 90) ? MAT_BOLT_ANCHOR : MAT_BOLT_GALV;
+    } else if (isRoof) {
+      baseMat = MAT_ROOF_PLATE;
+    } else if (isTruss) {
+      baseMat = MAT_TRUSS;
+    }
     obj.material = baseMat.clone();
 
+    // Crisp subtle engineering crease edges so plate thickness, stiffeners & hex bolts stand out!
     if (!isTruss) {
-      const edges = new THREE.EdgesGeometry(obj.geometry, isBolt ? 32 : 38);
+      const edges = new THREE.EdgesGeometry(obj.geometry, isBolt ? 44 : 38);
       const line = new THREE.LineSegments(edges, isBolt ? BOLT_EDGE_MAT : EDGE_LINE_MAT);
-      line.raycast = () => {};
+      line.raycast = () => {}; // Never intercept clicks
       obj.add(line);
     }
 
@@ -688,7 +822,8 @@ async function loadProject(proj) {
   });
 
   const box = new THREE.Box3().setFromObject(modelRoot);
-  const center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
   orbit.target.copy(center);
   camera.position.set(center.x + size.x * 1.05, center.y + size.y * 0.55, center.z + size.z * 1.15);
   orbit.update();
@@ -700,6 +835,7 @@ async function loadProject(proj) {
   loaderEl.classList.add('hide');
 }
 
+// ---------- Material Finish Switcher ----------
 document.querySelectorAll('[data-finish]').forEach(btn => {
   btn.onclick = () => {
     currentFinish = btn.dataset.finish;
@@ -710,7 +846,10 @@ document.querySelectorAll('[data-finish]').forEach(btn => {
       if (k === 'bolt' || k === 'roof_plate' || k === 'truss') continue;
       const wasSelected = (obj === selectedObj);
       obj.material = src.clone();
-      if (wasSelected) { obj.material.emissive.setHex(0x38bdf8); obj.material.emissiveIntensity = 0.35; }
+      if (wasSelected) {
+        obj.material.emissive.setHex(0x38bdf8);
+        obj.material.emissiveIntensity = 0.35;
+      }
     }
     setFilter(currentFilter);
   };
@@ -719,9 +858,13 @@ document.querySelectorAll('[data-finish]').forEach(btn => {
 function clearSelection() {
   if (selectedObj) {
     const rec = partRecords.get(selectedObj);
-    if (rec && selectedObj.material.emissive) { selectedObj.material.emissive.copy(rec.origEmissive); selectedObj.material.emissiveIntensity = 0; }
+    if (rec && selectedObj.material.emissive) {
+      selectedObj.material.emissive.copy(rec.origEmissive);
+      selectedObj.material.emissiveIntensity = 0;
+    }
   }
-  selectedObj = null; transform.detach();
+  selectedObj = null;
+  transform.detach();
   document.getElementById('inspector').classList.remove('open');
 }
 
@@ -730,18 +873,26 @@ function selectObject(obj, attachGizmo = (currentMode === 'drag')) {
   clearSelection();
   if (!obj) return;
   selectedObj = obj;
-  const rec = partRecords.get(obj), isBolt = rec?.meta?.kind === 'bolt';
-  if (obj.material.emissive) { obj.material.emissive.setHex(isBolt ? 0xf59e0b : 0x38bdf8); obj.material.emissiveIntensity = isBolt ? 0.55 : 0.32; }
+  const rec = partRecords.get(obj);
+  const isBolt = rec?.meta?.kind === 'bolt';
+  if (obj.material.emissive) {
+    obj.material.emissive.setHex(isBolt ? 0xf59e0b : 0x38bdf8);
+    obj.material.emissiveIntensity = isBolt ? 0.55 : 0.32;
+  }
   if (attachGizmo) transform.attach(obj);
   renderInspector(rec);
 }
 
 function renderInspector(rec) {
   const m = rec.meta;
-  const badge = document.getElementById('insp-badge'), title = document.getElementById('insp-title'), role = document.getElementById('insp-role'), gridEl = document.getElementById('insp-grid');
+  const badge = document.getElementById('insp-badge');
+  const title = document.getElementById('insp-title');
+  const role = document.getElementById('insp-role');
+  const gridEl = document.getElementById('insp-grid');
   badge.className = 'insp-badge';
-  if (!m) { badge.textContent = 'PARÇA'; title.textContent = rec.name; role.textContent = 'Çelik Eleman'; gridEl.innerHTML = ''; }
-  else if (m.kind === 'bolt') {
+  if (!m) {
+    badge.textContent = 'PARÇA'; title.textContent = rec.name; role.textContent = 'Çelik Eleman'; gridEl.innerHTML = '';
+  } else if (m.kind === 'bolt') {
     badge.classList.add('bolt'); badge.textContent = '🔩 CIVATA BAĞLANTISI'; title.textContent = m.mark; role.textContent = m.role;
     const b = m.bolt;
     gridEl.innerHTML = `
@@ -755,7 +906,8 @@ function renderInspector(rec) {
     if (m.kind === 'roof_plate') badge.classList.add('roof');
     badge.textContent = m.kind === 'roof_plate' ? '🔴 TAVAN KAYNAK PLAKASI' : `KAYNAKLI ASSEMBLY · ADIM ${m.phase}`;
     title.textContent = m.mark; role.textContent = m.role;
-    const sp = m.subParts || { beams: 0, plates: 0 }, sz = m.sizeMm ? `${m.sizeMm[0]} × ${m.sizeMm[1]} × ${m.sizeMm[2]} mm` : '-';
+    const sp = m.subParts || { beams: 0, plates: 0 };
+    const sz = m.sizeMm ? `${m.sizeMm[0]} × ${m.sizeMm[1]} × ${m.sizeMm[2]} mm` : '-';
     gridEl.innerHTML = `
       <div class="kv"><div class="kv-k">Profil / Plaka</div><div class="kv-v">${sp.beams} profil · ${sp.plates} kaynaklı plaka</div></div>
       <div class="kv"><div class="kv-k">Boyut (X×Y×Z)</div><div class="kv-v">${sz}</div></div>
@@ -768,14 +920,18 @@ function renderInspector(rec) {
 }
 
 function updateDisplacementDisplay(rec) {
-  const el = document.getElementById('kv-disp'), val = document.getElementById('kv-disp-val');
+  const el = document.getElementById('kv-disp');
+  const val = document.getElementById('kv-disp-val');
   if (!el || !val) return;
   const u = rec.userOffset;
-  if (u.lengthSq() > 1e-5) { el.style.display = 'block'; val.textContent = `ΔX: ${Math.round(u.x*1000)} mm · ΔY: ${Math.round(u.y*1000)} mm · ΔZ: ${Math.round(u.z*1000)} mm`; }
-  else { el.style.display = 'none'; }
+  if (u.lengthSq() > 1e-5) {
+    el.style.display = 'block';
+    val.textContent = `ΔX: ${Math.round(u.x*1000)} mm · ΔY: ${Math.round(u.y*1000)} mm · ΔZ: ${Math.round(u.z*1000)} mm`;
+  } else { el.style.display = 'none'; }
 }
 
-const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
 let downPos = { x: 0, y: 0 };
 renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
 renderer.domElement.addEventListener('pointerup', (e) => {
@@ -787,7 +943,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(pointer, camera);
   const hits = raycaster.intersectObjects(allClickable.filter(o => o.visible), false);
   if (hits.length > 0) {
-    let chosen = hits[0].object; const firstDist = hits[0].distance;
+    let chosen = hits[0].object;
+    const firstDist = hits[0].distance;
     for (const h of hits) {
       if (h.distance - firstDist > 0.25) break;
       if (partRecords.get(h.object)?.meta?.kind === 'bolt') { chosen = h.object; break; }
@@ -804,7 +961,8 @@ function applyPositions() {
 }
 
 document.getElementById('explode-slider').addEventListener('input', (e) => {
-  playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat';
+  playingSeq = false;
+  document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat';
   explodeAmount = Number(e.target.value) / 100;
   document.getElementById('explode-val').textContent = `${e.target.value}%`;
   applyPositions();
@@ -848,7 +1006,8 @@ document.getElementById('insp-close').onclick = clearSelection;
 document.getElementById('insp-move').onclick = () => { setMode('drag'); if (selectedObj) transform.attach(selectedObj); };
 document.getElementById('insp-focus').onclick = () => {
   if (!selectedObj) return;
-  const b = new THREE.Box3().setFromObject(selectedObj), c = b.getCenter(new THREE.Vector3());
+  const b = new THREE.Box3().setFromObject(selectedObj);
+  const c = b.getCenter(new THREE.Vector3());
   const sz = Math.max(b.getSize(new THREE.Vector3()).length(), 0.45);
   const dir = camera.position.clone().sub(orbit.target).normalize();
   flyCamera(c.clone().add(dir.multiplyScalar(sz * 1.9)), c);
@@ -862,7 +1021,7 @@ document.getElementById('insp-hide').onclick = () => { if (!selectedObj) return;
 
 document.querySelectorAll('[data-view]').forEach(btn => {
   btn.onclick = () => {
-    const b = window.__BOUNDS; if (!b) return; const c = b.center, v = btn.dataset.view;
+    const b = window.__BOUNDS; if (!b) return; const c = b.center; const v = btn.dataset.view;
     if (v === 'overview') flyCamera(new THREE.Vector3(c.x + b.size.x * 1.05, c.y + b.size.y * 0.55, c.z + b.size.z * 1.15), c);
     else if (v === 'floor') flyCamera(new THREE.Vector3(c.x + 6.5, 1.7, c.z + 7.2), new THREE.Vector3(c.x, 2.2, c.z));
     else if (v === 'platform') flyCamera(new THREE.Vector3(c.x + 1.4, 4.9, c.z + 2.8), new THREE.Vector3(c.x - 1.2, 4.3, c.z - 1.5));
@@ -873,7 +1032,8 @@ document.querySelectorAll('[data-view]').forEach(btn => {
         if (rec.meta?.kind === 'bolt' && rec.meta.bolt.diameterMm >= 16) { targetBolt = obj; if (rec.meta.bolt.count >= 4) break; }
       }
       if (targetBolt) {
-        const bb = new THREE.Box3().setFromObject(targetBolt), bc = bb.getCenter(new THREE.Vector3());
+        const bb = new THREE.Box3().setFromObject(targetBolt);
+        const bc = bb.getCenter(new THREE.Vector3());
         flyCamera(bc.clone().add(new THREE.Vector3(0.65, 0.38, 0.72)), bc);
         selectObject(targetBolt, false);
       }
@@ -898,20 +1058,25 @@ function setFilter(f) {
 }
 document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => setFilter(b.dataset.filter));
 
-const searchBox = document.getElementById('search-box'), searchResults = document.getElementById('search-results');
+const searchBox = document.getElementById('search-box');
+const searchResults = document.getElementById('search-results');
 searchBox.addEventListener('input', () => {
-  const q = searchBox.value.trim().toLowerCase(); searchResults.innerHTML = ''; if (!q) return;
+  const q = searchBox.value.trim().toLowerCase();
+  searchResults.innerHTML = '';
+  if (!q) return;
   let found = 0;
   for (const [obj, rec] of partRecords.entries()) {
     const m = rec.meta;
     const hay = `${rec.name} ${m?.mark || ''} ${m?.role || ''} ${m?.bolt ? 'm'+m.bolt.diameterMm+'x'+m.bolt.lengthMm+' '+m.bolt.connects.join(' ') : ''}`.toLowerCase();
     if (hay.includes(q)) {
-      const div = document.createElement('div'); div.className = 'search-item';
+      const div = document.createElement('div');
+      div.className = 'search-item';
       const isBolt = m?.kind === 'bolt';
       div.innerHTML = `<span>${m?.mark || rec.name}</span><span class="${isBolt ? 'tag-bolt' : 'tag-asm'}">${isBolt ? (m.bolt.count+'x') : 'ASM'}</span>`;
       div.onclick = () => {
         selectObject(obj, currentMode === 'drag');
-        const bb = new THREE.Box3().setFromObject(obj), bc = bb.getCenter(new THREE.Vector3());
+        const bb = new THREE.Box3().setFromObject(obj);
+        const bc = bb.getCenter(new THREE.Vector3());
         const sz = Math.max(bb.getSize(new THREE.Vector3()).length(), 0.55);
         flyCamera(bc.clone().add(new THREE.Vector3(sz * 1.4, sz * 0.8, sz * 1.4)), bc);
       };
@@ -932,13 +1097,15 @@ const keys = {};
 window.addEventListener('keydown', e => { keys[e.code] = true; });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 const joy = { active: false, dx: 0, dy: 0, elev: 0 };
-const joyBase = document.getElementById('joy-base'), joyKnob = document.getElementById('joy-knob');
+const joyBase = document.getElementById('joy-base');
+const joyKnob = document.getElementById('joy-knob');
 joyBase.addEventListener('pointerdown', (e) => { joy.active = true; joyBase.setPointerCapture(e.pointerId); updateJoy(e); });
 joyBase.addEventListener('pointermove', (e) => { if (joy.active) updateJoy(e); });
 joyBase.addEventListener('pointerup', () => { joy.active = false; joy.dx = 0; joy.dy = 0; joyKnob.style.left = '32px'; joyKnob.style.top = '32px'; });
 function updateJoy(e) {
   const r = joyBase.getBoundingClientRect();
-  let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2);
+  let x = (e.clientX - r.left - r.width / 2) / (r.width / 2);
+  let y = (e.clientY - r.top - r.height / 2) / (r.height / 2);
   const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
   joy.dx = x; joy.dy = y;
   joyKnob.style.left = `${32 + x * 32}px`; joyKnob.style.top = `${32 + y * 32}px`;
@@ -953,7 +1120,8 @@ function animate(now) {
   requestAnimationFrame(animate);
   const dt = Math.min((now - lastT) / 1000, 0.05); lastT = now;
   if (camAnim) {
-    const p = Math.min(1, (now - camAnim.t0) / camAnim.dur), ease = 1 - Math.pow(1 - p, 3);
+    const p = Math.min(1, (now - camAnim.t0) / camAnim.dur);
+    const ease = 1 - Math.pow(1 - p, 3);
     camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
     orbit.target.lerpVectors(camAnim.startTgt, camAnim.endTgt, ease);
     if (p >= 1) camAnim = null;
@@ -964,7 +1132,8 @@ function animate(now) {
     for (const [obj, rec] of partRecords.entries()) {
       const ph = rec.meta?.phase ?? 4;
       if (ph === 0) { obj.visible = true; continue; }
-      const localP = Math.max(0, Math.min(1, seqProgress - (ph - 1))), ease = 1 - Math.pow(1 - localP, 3);
+      const localP = Math.max(0, Math.min(1, seqProgress - (ph - 1)));
+      const ease = 1 - Math.pow(1 - localP, 3);
       obj.visible = localP > 0.01;
       rec.currentExplodeOffset.copy(rec.explodeVec).multiplyScalar(1 - ease);
       obj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
