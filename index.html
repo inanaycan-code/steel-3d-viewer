@@ -85,6 +85,22 @@
   .float-mount-btn.visible { display: inline-flex; }
   .float-mount-btn:hover { background: rgba(16, 185, 129, 0.32); transform: scale(1.04); }
 
+  /* Live Slide & Silicone Assembly Banner */
+  #seq-banner {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 26;
+    display: none; align-items: center; gap: 10px;
+    background: rgba(12, 24, 34, 0.90); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 999px;
+    padding: 7px 15px; font-size: 12px; font-weight: 700; color: #e0f2fe;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45); white-space: nowrap; max-width: 92vw;
+  }
+  #seq-banner.visible { display: inline-flex; }
+  .seq-dot {
+    width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
+    background: #34d399; box-shadow: 0 0 10px #34d399;
+  }
+  .seq-dot.silicone { background: #38bdf8; box-shadow: 0 0 12px #38bdf8; }
+
   .topbar {
     position: fixed; top: 12px; left: 12px; right: 12px; z-index: 20;
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -317,6 +333,8 @@
 
 <button id="zen-exit" title="Tam ekrandan çık">✕ Çık</button>
 
+<div id="seq-banner"><span class="seq-dot" id="seq-dot"></span><span id="seq-banner-text">Kaydırak Montajı Başlıyor...</span></div>
+
 <div id="part-float-ui">
   <div class="float-dist" id="float-dist">0 mm</div>
   <div class="float-handle" id="float-handle" title="Sürükleyip parçayı ayır">
@@ -361,8 +379,16 @@
     <span class="slider-val" id="explode-val">0%</span>
   </div>
   <div class="btn-grid">
-    <button class="ctrl-btn" id="btn-play-seq">▶ Montajı Oynat</button>
+    <button class="ctrl-btn" id="btn-play-seq">▶ Çelik Montaj</button>
     <button class="ctrl-btn" id="btn-reset-all">↺ Tümünü Oturt</button>
+    <button class="ctrl-btn active" id="btn-play-slide" style="grid-column:1/-1">🎢 Kaydırak + Silikon Montajı Oynat</button>
+  </div>
+
+  <div class="sec-title">Sahne Katmanları (DWG)</div>
+  <div class="btn-grid-3">
+    <button class="ctrl-btn active" data-layer="slide">🎢 Kaydırak</button>
+    <button class="ctrl-btn active" data-layer="env_pool">🏊 Havuz</button>
+    <button class="ctrl-btn active" data-layer="env_roof">🏗 Çatı</button>
   </div>
 
   <div class="sec-title">Görünüm Filtresi</div>
@@ -777,6 +803,49 @@ const MAT_TRUSS = new THREE.MeshStandardMaterial({
   opacity: 0.36
 });
 
+const MAT_SLIDE_FIBERGLASS = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(0x13a45e), // Glossy emerald fiberglass gelcoat
+  metalness: 0.04,
+  roughness: 0.16,
+  clearcoat: 0.95,
+  clearcoatRoughness: 0.07,
+  envMapIntensity: 1.35,
+  side: THREE.DoubleSide
+});
+
+const MAT_ENV_POOL = new THREE.MeshStandardMaterial({
+  color: new THREE.Color(0x3a5266), // Architectural pool basin & deck floor
+  map: concreteMaps.map,
+  normalMap: concreteMaps.normalMap,
+  normalScale: new THREE.Vector2(0.28, 0.28),
+  metalness: 0.08,
+  roughness: 0.72,
+  side: THREE.DoubleSide
+});
+
+const MAT_ENV_ROOF = new THREE.MeshStandardMaterial({
+  color: new THREE.Color(0x526173), // Existing roof girder beams (CATI)
+  metalness: 0.52,
+  roughness: 0.46,
+  transparent: true,
+  opacity: 0.72,
+  side: THREE.DoubleSide
+});
+
+const MAT_SILICONE_BEAD = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(0xf0fbff),
+  emissive: new THREE.Color(0x38bdf8),
+  emissiveIntensity: 0.45,
+  metalness: 0.05,
+  roughness: 0.08,
+  clearcoat: 1.0,
+  clearcoatRoughness: 0.05,
+  transparent: true,
+  opacity: 0.92
+});
+
+const MAT_SILICONE_NOZZLE = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+
 const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x1a222d, transparent: true, opacity: 0.24 });
 const BOLT_EDGE_MAT = new THREE.LineBasicMaterial({ color: 0x5d6876, transparent: true, opacity: 0.22 });
 
@@ -792,6 +861,11 @@ const allClickable = [];
 let explodeAmount = 0;
 let playingSeq = false;
 let seqProgress = 0;
+let playingSlideSeq = false;
+let slideSeqTime = 0;
+const slideList = []; // sorted top-to-bottom [{obj, rec, order}]
+const siliconeRings = []; // [{group, mesh, nozzle, joint, progress}]
+const layerState = { slide: true, env_pool: true, env_roof: true };
 let camAnim = null;
 
 function flyCamera(pos, target, duration = 650) {
@@ -860,9 +934,12 @@ async function loadProject(proj) {
     const isBolt = pmeta?.kind === 'bolt';
     const isRoof = pmeta?.kind === 'roof_plate';
     const isTruss = pmeta?.kind === 'truss';
+    const isSlide = pmeta?.kind === 'slide';
+    const isEnvPool = pmeta?.kind === 'env_pool';
+    const isEnvRoof = pmeta?.kind === 'env_roof';
 
     // Generate real world-scale Box-Projected UVs so normal/roughness/color maps actually show!
-    generateBoxUVs(obj.geometry, isBolt ? 14.0 : 1.5);
+    generateBoxUVs(obj.geometry, isBolt ? 14.0 : (isEnvPool ? 0.35 : 1.5));
 
     let baseMat = STEEL_FINISHES[currentFinish];
     if (isBolt) {
@@ -871,11 +948,17 @@ async function loadProject(proj) {
       baseMat = MAT_ROOF_PLATE;
     } else if (isTruss) {
       baseMat = MAT_TRUSS;
+    } else if (isSlide) {
+      baseMat = MAT_SLIDE_FIBERGLASS;
+    } else if (isEnvPool) {
+      baseMat = MAT_ENV_POOL;
+    } else if (isEnvRoof) {
+      baseMat = MAT_ENV_ROOF;
     }
     obj.material = baseMat.clone();
 
-    // Crisp subtle engineering crease edges so plate thickness, stiffeners & hex bolts stand out!
-    if (!isTruss) {
+    // Crisp subtle engineering crease edges on steel & bolts (keep curved fiberglass slides mirror-smooth!)
+    if (!isTruss && !isSlide && !isEnvPool && !isEnvRoof) {
       const edges = new THREE.EdgesGeometry(obj.geometry, isBolt ? 44 : 38);
       const line = new THREE.LineSegments(edges, isBolt ? BOLT_EDGE_MAT : EDGE_LINE_MAT);
       line.raycast = () => {}; // Never intercept clicks
@@ -883,16 +966,55 @@ async function loadProject(proj) {
     }
 
     const ev = pmeta && pmeta.explode ? new THREE.Vector3(pmeta.explode[0], pmeta.explode[2], -pmeta.explode[1]) : new THREE.Vector3(0, 0.4, 0);
-    partRecords.set(obj, {
+    const rec = {
       name: obj.name, meta: pmeta, basePos: obj.position.clone(), explodeVec: ev,
       userOffset: new THREE.Vector3(), currentExplodeOffset: new THREE.Vector3(),
       origOpacity: obj.material.opacity, origTransparent: obj.material.transparent,
       origEmissive: obj.material.emissive ? obj.material.emissive.clone() : new THREE.Color(0x000000)
-    });
-    allClickable.push(obj);
+    };
+    partRecords.set(obj, rec);
+    if (isSlide) {
+      slideList.push({ obj, rec, order: pmeta.slideOrder || 99 });
+    }
+    if (!isEnvPool && !isEnvRoof) {
+      allClickable.push(obj);
+    }
   });
 
-  const box = new THREE.Box3().setFromObject(modelRoot);
+  // Sort slides top-to-bottom & build 3D Silicone Sealant Joint Rings between consecutive flanges
+  slideList.sort((a, b) => a.order - b.order);
+  if (projectMeta.slideJoints && projectMeta.slideJoints.length) {
+    const up = new THREE.Vector3(0, 0, 1);
+    for (const j of projectMeta.slideJoints) {
+      // Convert Blender Z-up (x, y, z) -> Three.js Y-up (x, z, -y)
+      const jPos = new THREE.Vector3(j.center[0], j.center[2], -j.center[1]);
+      const jAxis = new THREE.Vector3(j.axis[0], j.axis[2], -j.axis[1]).normalize();
+      const grp = new THREE.Group();
+      grp.position.copy(jPos);
+      grp.quaternion.setFromUnitVectors(up, jAxis);
+      const rad = j.radius || 0.48;
+      // Full torus ring + animated partial arc mesh for live silicone bead extrusion
+      const fullGeo = new THREE.TorusGeometry(rad, 0.024, 12, 48);
+      const ringMesh = new THREE.Mesh(fullGeo, MAT_SILICONE_BEAD.clone());
+      ringMesh.visible = false;
+      grp.add(ringMesh);
+      // Glowing applicator nozzle sphere that traces 0..360 deg around the flange
+      const nozzle = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 14), MAT_SILICONE_NOZZLE);
+      nozzle.visible = false;
+      grp.add(nozzle);
+      scene.add(grp);
+      siliconeRings.push({ group: grp, mesh: ringMesh, nozzle, rad, joint: j, lastArcSteps: -1 });
+    }
+  }
+
+  // Frame camera tightly around steel + slide tower (so wide DWG hall floor/roof don't push camera far away)
+  const box = new THREE.Box3();
+  for (const [obj, rec] of partRecords.entries()) {
+    const k = rec.meta?.kind;
+    if (k === 'env_pool' || k === 'env_roof' || k === 'truss') continue;
+    box.expandByObject(obj);
+  }
+  if (box.isEmpty()) box.setFromObject(modelRoot);
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
   orbit.target.copy(center);
@@ -914,7 +1036,7 @@ document.querySelectorAll('[data-finish]').forEach(btn => {
     const src = STEEL_FINISHES[currentFinish];
     for (const [obj, rec] of partRecords.entries()) {
       const k = rec.meta?.kind;
-      if (k === 'bolt' || k === 'roof_plate' || k === 'truss') continue;
+      if (k === 'bolt' || k === 'roof_plate' || k === 'truss' || k === 'slide' || k === 'env_pool' || k === 'env_roof') continue;
       const wasSelected = (obj === selectedObj);
       obj.material = src.clone();
       if (wasSelected) {
@@ -1189,17 +1311,96 @@ document.getElementById('explode-slider').addEventListener('input', (e) => {
   applyPositions();
 });
 document.getElementById('btn-play-seq').addEventListener('click', () => {
+  playingSlideSeq = false;
+  document.getElementById('btn-play-slide').textContent = '🎢 Kaydırak + Silikon Montajı Oynat';
+  document.getElementById('seq-banner').classList.remove('visible');
   playingSeq = !playingSeq;
   if (playingSeq) { seqProgress = 0; document.getElementById('btn-play-seq').textContent = '⏸ Duraklat'; }
-  else { document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat'; }
+  else { document.getElementById('btn-play-seq').textContent = '▶ Çelik Montaj'; }
 });
+
+function setSiliconeArc(sr, frac) {
+  if (frac <= 0.01) {
+    sr.mesh.visible = false;
+    sr.nozzle.visible = false;
+    return;
+  }
+  sr.mesh.visible = true;
+  const clamped = Math.min(1, frac);
+  const steps = Math.max(3, Math.round(clamped * 36));
+  if (steps !== sr.lastArcSteps) {
+    sr.lastArcSteps = steps;
+    sr.mesh.geometry.dispose();
+    sr.mesh.geometry = new THREE.TorusGeometry(sr.rad, 0.024, 10, steps, Math.PI * 2 * clamped);
+  }
+  if (clamped < 0.99) {
+    sr.nozzle.visible = true;
+    const ang = Math.PI * 2 * clamped;
+    sr.nozzle.position.set(Math.cos(ang) * sr.rad, Math.sin(ang) * sr.rad, 0);
+  } else {
+    sr.nozzle.visible = false;
+  }
+}
+
+document.getElementById('btn-play-slide').addEventListener('click', () => {
+  playingSeq = false;
+  document.getElementById('btn-play-seq').textContent = '▶ Çelik Montaj';
+  playingSlideSeq = !playingSlideSeq;
+  const banner = document.getElementById('seq-banner');
+  if (playingSlideSeq) {
+    slideSeqTime = 0;
+    // Ensure slides layer is ON and steel is assembled
+    layerState.slide = true;
+    document.querySelector('[data-layer="slide"]').classList.add('active');
+    explodeAmount = 0; document.getElementById('explode-slider').value = 0; document.getElementById('explode-val').textContent = '0%';
+    for (const [obj, rec] of partRecords.entries()) {
+      const k = rec.meta?.kind;
+      if (k === 'slide') obj.visible = false;
+      else if (k === 'env_pool') obj.visible = layerState.env_pool;
+      else if (k === 'env_roof') obj.visible = layerState.env_roof;
+      else obj.visible = true;
+    }
+    for (const sr of siliconeRings) setSiliconeArc(sr, 0);
+    document.getElementById('btn-play-slide').textContent = '⏸ Kaydırak Montajını Duraklat';
+    banner.classList.add('visible');
+  } else {
+    document.getElementById('btn-play-slide').textContent = '🎢 Kaydırak + Silikon Montajı Oynat';
+    banner.classList.remove('visible');
+  }
+});
+
 document.getElementById('btn-reset-all').addEventListener('click', () => {
-  playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat';
+  playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Çelik Montaj';
+  playingSlideSeq = false; document.getElementById('btn-play-slide').textContent = '🎢 Kaydırak + Silikon Montajı Oynat';
+  document.getElementById('seq-banner').classList.remove('visible');
   explodeAmount = 0; document.getElementById('explode-slider').value = 0; document.getElementById('explode-val').textContent = '0%';
   mountAnims.clear();
-  for (const [obj, rec] of partRecords.entries()) { obj.visible = true; rec.userOffset.set(0, 0, 0); }
+  for (const sr of siliconeRings) setSiliconeArc(sr, 0);
+  for (const [obj, rec] of partRecords.entries()) {
+    const k = rec.meta?.kind;
+    if (k === 'slide') obj.visible = layerState.slide;
+    else if (k === 'env_pool') obj.visible = layerState.env_pool;
+    else if (k === 'env_roof') obj.visible = layerState.env_roof;
+    else obj.visible = true;
+    rec.userOffset.set(0, 0, 0);
+  }
   setFilter('all'); applyPositions();
   if (selectedObj) { updateDisplacementDisplay(partRecords.get(selectedObj)); syncFloatUiVisibility(); }
+});
+
+// Layer visibility toggles (Slide, Pool, Roof)
+document.querySelectorAll('[data-layer]').forEach(btn => {
+  btn.onclick = () => {
+    const lk = btn.dataset.layer;
+    layerState[lk] = !layerState[lk];
+    btn.classList.toggle('active', layerState[lk]);
+    for (const [obj, rec] of partRecords.entries()) {
+      if (rec.meta?.kind === lk) obj.visible = layerState[lk];
+    }
+    if (lk === 'slide' && !layerState.slide) {
+      for (const sr of siliconeRings) { sr.mesh.visible = false; sr.nozzle.visible = false; }
+    }
+  };
 });
 
 function setMode(mode) {
@@ -1379,6 +1580,57 @@ function animate(now) {
       obj.visible = localP > 0.01;
       rec.currentExplodeOffset.copy(rec.explodeVec).multiplyScalar(1 - ease);
       obj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
+    }
+  }
+  if (playingSlideSeq && slideList.length > 0) {
+    // Each slide segment takes 1.35s: 0.75s drop-in + 0.60s 360-deg silicone sealant bead at flange!
+    const segDur = 1.35;
+    slideSeqTime += dt;
+    const totalDur = slideList.length * segDur;
+    const bannerText = document.getElementById('seq-banner-text');
+    const seqDot = document.getElementById('seq-dot');
+
+    for (let i = 0; i < slideList.length; i++) {
+      const { obj, rec } = slideList[i];
+      const tLocal = slideSeqTime - i * segDur;
+      if (tLocal <= 0) {
+        obj.visible = false;
+      } else {
+        obj.visible = true;
+        const dropP = Math.min(1, tLocal / 0.72);
+        const ease = 1 - Math.pow(1 - dropP, 3);
+        // Smooth top-down glide into flange position
+        rec.currentExplodeOffset.set(rec.explodeVec.x * 0.4, 1.35, rec.explodeVec.z * 0.4).multiplyScalar(1 - ease);
+        obj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
+      }
+      // Silicone sealant bead between segment i-1 and segment i
+      if (i > 0 && siliconeRings[i - 1]) {
+        const silT = tLocal - 0.72;
+        if (silT <= 0) {
+          setSiliconeArc(siliconeRings[i - 1], 0);
+        } else {
+          const silP = Math.min(1, silT / 0.58);
+          setSiliconeArc(siliconeRings[i - 1], silP);
+        }
+      }
+    }
+
+    const activeIdx = Math.min(slideList.length - 1, Math.floor(slideSeqTime / segDur));
+    const inSegT = slideSeqTime - activeIdx * segDur;
+    if (inSegT > 0.72 && activeIdx > 0) {
+      seqDot.classList.add('silicone');
+      bannerText.textContent = `Parça ${activeIdx + 1}/${slideList.length} · Flanş Derzine Silikon Uygulanıyor...`;
+    } else {
+      seqDot.classList.remove('silicone');
+      bannerText.textContent = `Yukarıdan Aşağı Montaj: Kaydırak Parçası #${String(activeIdx + 1).padStart(2, '0')} / ${slideList.length}`;
+    }
+
+    if (slideSeqTime >= totalDur + 0.4) {
+      playingSlideSeq = false;
+      document.getElementById('btn-play-slide').textContent = '🎢 Kaydırak + Silikon Montajı Tekrar Oynat';
+      seqDot.classList.remove('silicone');
+      bannerText.textContent = `Tamamlandı: ${slideList.length} Kaydırak Parçası + ${siliconeRings.length} Silikon Derz`;
+      setTimeout(() => { if (!playingSlideSeq) document.getElementById('seq-banner').classList.remove('visible'); }, 2600);
     }
   }
   if (currentMode === 'walk') {
