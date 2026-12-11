@@ -1,0 +1,13 @@
+{
+  "defaultProject": "2026-130-aquacity-poprad",
+  "projects": [
+    {
+      "id": "2026-130-aquacity-poprad",
+      "year": 2026,
+      "code": "2026-130-3",
+      "name": "AquaCity Poprad — Çelik Platform & Askı",
+      "category": "Su Kaydırağı Çelik Konstrüksiyon",
+      "path": "projects/2026/130-aquacity-poprad"
+    }
+  ]
+}
