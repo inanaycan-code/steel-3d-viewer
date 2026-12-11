@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#11161d" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -23,13 +23,67 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
-    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden;
     background: var(--bg); color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     touch-action: none;
   }
-  #canvas-wrap { position: fixed; inset: 0; z-index: 1; }
+  #canvas-wrap { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1; }
   canvas { display: block; width: 100%; height: 100%; }
+
+  /* Zen / Mobile Fullscreen mode */
+  body.zen-fullscreen .topbar,
+  body.zen-fullscreen .drawer,
+  body.zen-fullscreen .inspector,
+  body.zen-fullscreen .hint-bar { display: none !important; }
+  #zen-exit {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 60;
+    display: none; align-items: center; gap: 6px;
+    background: rgba(15, 21, 29, 0.72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: var(--text); border: 1px solid rgba(255,255,255,0.18); border-radius: 999px;
+    padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+  }
+  body.zen-fullscreen #zen-exit { display: inline-flex; }
+
+  /* Minimal Floating Move Handle & Mount Pill over 3D Part */
+  #part-float-ui {
+    position: fixed; left: 0; top: 0; z-index: 24;
+    transform: translate(-50%, -50%);
+    display: none; flex-direction: column; align-items: center; gap: 7px;
+    pointer-events: none; user-select: none; -webkit-user-select: none;
+  }
+  #part-float-ui.visible { display: flex; }
+  .float-handle {
+    pointer-events: auto;
+    width: 46px; height: 46px; border-radius: 50%;
+    background: rgba(15, 22, 32, 0.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1.5px solid rgba(255, 255, 255, 0.38);
+    color: #ffffff; cursor: grab; touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 0 4px rgba(56, 189, 248, 0.16);
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+  }
+  .float-handle:hover { border-color: var(--accent); transform: scale(1.06); }
+  .float-handle.dragging { cursor: grabbing; background: rgba(56, 189, 248, 0.28); border-color: var(--accent); transform: scale(1.1); }
+  .float-dist {
+    font-size: 10.5px; font-weight: 700; color: #e0f2fe;
+    background: rgba(15, 22, 32, 0.82); border: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 2px 8px; border-radius: 999px; white-space: nowrap; display: none;
+  }
+  .float-dist.visible { display: inline-block; }
+  .float-mount-btn {
+    pointer-events: auto;
+    appearance: none; border: 1px solid rgba(52, 211, 153, 0.55);
+    background: rgba(16, 42, 36, 0.88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: #a7f3d0; border-radius: 999px; padding: 6px 13px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+    display: none; align-items: center; gap: 5px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    transition: transform 0.14s ease, background 0.14s ease;
+  }
+  .float-mount-btn.visible { display: inline-flex; }
+  .float-mount-btn:hover { background: rgba(16, 185, 129, 0.32); transform: scale(1.04); }
 
   .topbar {
     position: fixed; top: 12px; left: 12px; right: 12px; z-index: 20;
@@ -204,8 +258,27 @@
   .proj-item:hover, .proj-item.active { border-color: var(--accent); background: var(--accent-soft); }
 
   @media (max-width: 720px) {
-    .drawer { width: min(310px, calc(100vw - 24px)); top: 64px; max-height: 70vh; }
+    .topbar { top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; gap: 6px; }
+    .brand-card { padding: 6px 10px; border-radius: 11px; max-width: 52vw; }
+    .brand-title { font-size: 12.5px; }
     .brand-sub { display: none; }
+    .pill-btn { padding: 7px 9px; font-size: 11.5px; border-radius: 10px; }
+    .pill-btn .btn-lbl { display: none; }
+    .drawer { width: min(290px, calc(100vw - 16px)); top: 54px; right: 8px; max-height: 62dvh; padding: 11px; }
+    .inspector {
+      left: 8px; right: 8px; width: auto;
+      bottom: max(8px, env(safe-area-inset-bottom));
+      padding: 9px 11px; border-radius: 13px;
+      max-height: 31dvh; overflow-y: auto;
+    }
+    .insp-title { font-size: 13.5px; }
+    .insp-role { font-size: 11px; }
+    .insp-grid { gap: 5px; margin-top: 7px; padding-top: 7px; }
+    .kv { padding: 5px 7px; border-radius: 7px; }
+    .kv-k { font-size: 9px; }
+    .kv-v { font-size: 11px; }
+    .insp-actions { gap: 5px; margin-top: 7px; }
+    .insp-actions .ctrl-btn { padding: 6px 5px; font-size: 11px; min-width: 72px; }
     .hint-bar { display: none; }
   }
 </style>
@@ -236,18 +309,34 @@
     </div>
   </div>
   <div class="top-actions">
-    <button class="pill-btn amber" id="btn-drag-top" title="Seçili parçayı 3D oklarla sürükleyip ayır">✋ Parça Ayır</button>
-    <button class="pill-btn" id="btn-proj-modal" title="Proje listesi">📁 Projeler</button>
-    <button class="pill-btn active" id="btn-drawer-toggle">⚙️ Araçlar</button>
+    <button class="pill-btn" id="btn-fullscreen" title="Tam Ekran">⛶ <span class="btn-lbl">Tam Ekran</span></button>
+    <button class="pill-btn" id="btn-proj-modal" title="Proje listesi">📁 <span class="btn-lbl">Projeler</span></button>
+    <button class="pill-btn active" id="btn-drawer-toggle" title="Araçlar">⚙️ <span class="btn-lbl">Araçlar</span></button>
   </div>
 </div>
 
+<button id="zen-exit" title="Tam ekrandan çık">✕ Çık</button>
+
+<div id="part-float-ui">
+  <div class="float-dist" id="float-dist">0 mm</div>
+  <div class="float-handle" id="float-handle" title="Sürükleyip parçayı ayır">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="5 9 2 12 5 15"></polyline>
+      <polyline points="9 5 12 2 15 5"></polyline>
+      <polyline points="15 19 12 22 9 19"></polyline>
+      <polyline points="19 9 22 12 19 15"></polyline>
+      <line x1="2" y1="12" x2="22" y2="12"></line>
+      <line x1="12" y1="2" x2="12" y2="22"></line>
+    </svg>
+  </div>
+  <button class="float-mount-btn" id="float-mount-btn">↺ Monte Et</button>
+</div>
+
 <div class="drawer" id="drawer">
-  <div class="sec-title">Etkileşim Modu</div>
-  <div class="btn-grid-3">
+  <div class="sec-title">Gezinme Modu</div>
+  <div class="btn-grid">
     <button class="ctrl-btn active" id="mode-orbit">🔄 Orbit</button>
     <button class="ctrl-btn" id="mode-walk">🚶 Yürü</button>
-    <button class="ctrl-btn amber" id="mode-drag">✋ Ayır</button>
   </div>
 
   <div class="sec-title">Çelik Kaplama / Doku</div>
@@ -299,9 +388,9 @@
   </div>
   <div class="insp-grid" id="insp-grid"></div>
   <div class="insp-actions">
-    <button class="ctrl-btn amber" id="insp-move">✋ Bu Parçayı Ayır</button>
+    <button class="ctrl-btn amber" id="insp-move">✥ Taşı / Ayır</button>
     <button class="ctrl-btn" id="insp-focus">🎯 Yakınlaştır</button>
-    <button class="ctrl-btn" id="insp-reset">↺ Yerine Oturt</button>
+    <button class="ctrl-btn" id="insp-reset">↺ Monte Et</button>
     <button class="ctrl-btn" id="insp-hide">👁 Gizle</button>
   </div>
 </div>
@@ -314,7 +403,7 @@
   </div>
 </div>
 
-<div class="hint-bar" id="hint-bar">Parçaya veya cıvataya tıkla: teknik özellikleri gör · "Parça Ayır" ile seçtiğini sürükle</div>
+<div class="hint-bar" id="hint-bar">Parçaya tıkla: özellikler · Çift tıkla: sürükleyip ayır · Ayrılan parçaya tıkla: Monte Et</div>
 
 <div class="modal-bg" id="proj-modal">
   <div class="modal-card">
@@ -329,7 +418,6 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
@@ -605,23 +693,6 @@ orbit.minDistance = 0.30;
 orbit.maxDistance = 60;
 orbit.target.set(0, 3.2, 0);
 
-const transform = new TransformControls(camera, renderer.domElement);
-transform.setSize(0.85);
-transform.setMode('translate');
-transform.addEventListener('dragging-changed', (e) => {
-  orbit.enabled = !e.value && currentMode !== 'walk';
-});
-transform.addEventListener('objectChange', () => {
-  if (selectedObj) {
-    const rec = partRecords.get(selectedObj);
-    if (rec) {
-      rec.userOffset.copy(selectedObj.position).sub(rec.basePos).sub(rec.currentExplodeOffset);
-      updateDisplacementDisplay(rec);
-    }
-  }
-});
-scene.add(transform.getHelper());
-
 // ---------- 5. Realistic Industrial Material Presets ----------
 const pcMaps = buildPowderCoatMaps();
 const galvMaps = buildGalvanizedMaps();
@@ -855,6 +926,75 @@ document.querySelectorAll('[data-finish]').forEach(btn => {
   };
 });
 
+// ---------- Minimal Floating Move Handle & Mount Animation State ----------
+const floatUi = document.getElementById('part-float-ui');
+const floatHandle = document.getElementById('float-handle');
+const floatDist = document.getElementById('float-dist');
+const floatMountBtn = document.getElementById('float-mount-btn');
+
+let floatMoveActive = false; // true when double-clicked / move icon active on selectedObj
+let isDraggingPart = false;
+const dragPlane = new THREE.Plane();
+const dragStartWorld = new THREE.Vector3();
+const dragStartOffset = new THREE.Vector3();
+const dragHitPoint = new THREE.Vector3();
+const mountAnims = new Map(); // obj -> { startOffset, t0, dur }
+const _tmpBox = new THREE.Box3();
+const _tmpVec = new THREE.Vector3();
+
+function isPartDisplaced(rec) {
+  return rec && rec.userOffset.lengthSq() > 1e-5;
+}
+
+function syncFloatUiVisibility() {
+  if (!selectedObj || !selectedObj.visible) {
+    floatUi.classList.remove('visible');
+    floatMoveActive = false;
+    return;
+  }
+  const rec = partRecords.get(selectedObj);
+  const displaced = isPartDisplaced(rec);
+  if (!floatMoveActive && !displaced) {
+    floatUi.classList.remove('visible');
+    return;
+  }
+  floatUi.classList.add('visible');
+  floatHandle.style.display = floatMoveActive ? 'flex' : 'none';
+  floatMountBtn.classList.toggle('visible', displaced);
+  if (displaced) {
+    const mm = Math.round(rec.userOffset.length() * 1000);
+    floatDist.textContent = `${mm} mm`;
+    floatDist.classList.add('visible');
+  } else {
+    floatDist.classList.remove('visible');
+  }
+}
+
+function updateFloatUiScreenPos() {
+  if (!selectedObj || !floatUi.classList.contains('visible')) return;
+  _tmpBox.setFromObject(selectedObj);
+  _tmpBox.getCenter(_tmpVec);
+  _tmpVec.project(camera);
+  if (_tmpVec.z > 1) {
+    floatUi.style.opacity = '0';
+    return;
+  }
+  floatUi.style.opacity = '1';
+  const x = (_tmpVec.x * 0.5 + 0.5) * window.innerWidth;
+  const y = (-_tmpVec.y * 0.5 + 0.5) * window.innerHeight;
+  floatUi.style.left = `${Math.max(44, Math.min(window.innerWidth - 44, x))}px`;
+  floatUi.style.top = `${Math.max(76, Math.min(window.innerHeight - 90, y))}px`;
+}
+
+function smoothMountObject(obj) {
+  if (!obj) return;
+  const rec = partRecords.get(obj);
+  if (!rec) return;
+  floatMoveActive = false;
+  mountAnims.set(obj, { startOffset: rec.userOffset.clone(), t0: performance.now(), dur: 380 });
+  syncFloatUiVisibility();
+}
+
 function clearSelection() {
   if (selectedObj) {
     const rec = partRecords.get(selectedObj);
@@ -864,23 +1004,29 @@ function clearSelection() {
     }
   }
   selectedObj = null;
-  transform.detach();
+  floatMoveActive = false;
+  floatUi.classList.remove('visible');
   document.getElementById('inspector').classList.remove('open');
 }
 
-function selectObject(obj, attachGizmo = (currentMode === 'drag')) {
-  if (selectedObj === obj) { if (attachGizmo && obj) transform.attach(obj); return; }
+function selectObject(obj, enableMoveHandle = false) {
+  if (selectedObj === obj) {
+    if (enableMoveHandle) floatMoveActive = true;
+    syncFloatUiVisibility();
+    return;
+  }
   clearSelection();
   if (!obj) return;
   selectedObj = obj;
+  floatMoveActive = enableMoveHandle;
   const rec = partRecords.get(obj);
   const isBolt = rec?.meta?.kind === 'bolt';
   if (obj.material.emissive) {
     obj.material.emissive.setHex(isBolt ? 0xf59e0b : 0x38bdf8);
     obj.material.emissiveIntensity = isBolt ? 0.55 : 0.32;
   }
-  if (attachGizmo) transform.attach(obj);
   renderInspector(rec);
+  syncFloatUiVisibility();
 }
 
 function renderInspector(rec) {
@@ -933,13 +1079,77 @@ function updateDisplacementDisplay(rec) {
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 let downPos = { x: 0, y: 0 };
-renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
-renderer.domElement.addEventListener('pointerup', (e) => {
-  if (transform.dragging) return;
-  if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 7) return;
+let lastTapTime = 0;
+let lastTapObj = null;
+
+function setPointerFromEvent(e) {
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+
+// Dragging via minimal floating move handle
+floatHandle.addEventListener('pointerdown', (e) => {
+  if (!selectedObj) return;
+  e.stopPropagation();
+  e.preventDefault();
+  isDraggingPart = true;
+  floatHandle.classList.add('dragging');
+  floatHandle.setPointerCapture(e.pointerId);
+  orbit.enabled = false;
+  mountAnims.delete(selectedObj);
+
+  _tmpBox.setFromObject(selectedObj);
+  const center = _tmpBox.getCenter(new THREE.Vector3());
+  const camDir = new THREE.Vector3();
+  camera.getWorldDirection(camDir);
+  dragPlane.setFromNormalAndCoplanarPoint(camDir, center);
+
+  setPointerFromEvent(e);
+  raycaster.setFromCamera(pointer, camera);
+  if (!raycaster.ray.intersectPlane(dragPlane, dragStartWorld)) {
+    dragStartWorld.copy(center);
+  }
+  const rec = partRecords.get(selectedObj);
+  dragStartOffset.copy(rec.userOffset);
+});
+
+floatHandle.addEventListener('pointermove', (e) => {
+  if (!isDraggingPart || !selectedObj) return;
+  e.stopPropagation();
+  setPointerFromEvent(e);
+  raycaster.setFromCamera(pointer, camera);
+  if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
+    const rec = partRecords.get(selectedObj);
+    const delta = dragHitPoint.clone().sub(dragStartWorld);
+    rec.userOffset.copy(dragStartOffset).add(delta);
+    selectedObj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
+    updateDisplacementDisplay(rec);
+    syncFloatUiVisibility();
+  }
+});
+
+const endPartDrag = (e) => {
+  if (!isDraggingPart) return;
+  isDraggingPart = false;
+  floatHandle.classList.remove('dragging');
+  try { floatHandle.releasePointerCapture(e.pointerId); } catch (_) {}
+  orbit.enabled = true;
+  syncFloatUiVisibility();
+};
+floatHandle.addEventListener('pointerup', endPartDrag);
+floatHandle.addEventListener('pointercancel', endPartDrag);
+
+floatMountBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (selectedObj) smoothMountObject(selectedObj);
+});
+
+renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (isDraggingPart) return;
+  if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 7) return;
+  setPointerFromEvent(e);
   raycaster.setFromCamera(pointer, camera);
   const hits = raycaster.intersectObjects(allClickable.filter(o => o.visible), false);
   if (hits.length > 0) {
@@ -949,8 +1159,19 @@ renderer.domElement.addEventListener('pointerup', (e) => {
       if (h.distance - firstDist > 0.25) break;
       if (partRecords.get(h.object)?.meta?.kind === 'bolt') { chosen = h.object; break; }
     }
-    selectObject(chosen, currentMode === 'drag');
-  } else if (currentMode !== 'drag') { clearSelection(); }
+    const now = performance.now();
+    const isDoubleTap = (chosen === lastTapObj && (now - lastTapTime) < 360);
+    lastTapTime = now;
+    lastTapObj = chosen;
+    if (isDoubleTap) {
+      selectObject(chosen, true);
+    } else {
+      selectObject(chosen, false);
+    }
+  } else {
+    lastTapObj = null;
+    clearSelection();
+  }
 });
 
 function applyPositions() {
@@ -975,35 +1196,30 @@ document.getElementById('btn-play-seq').addEventListener('click', () => {
 document.getElementById('btn-reset-all').addEventListener('click', () => {
   playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat';
   explodeAmount = 0; document.getElementById('explode-slider').value = 0; document.getElementById('explode-val').textContent = '0%';
+  mountAnims.clear();
   for (const [obj, rec] of partRecords.entries()) { obj.visible = true; rec.userOffset.set(0, 0, 0); }
   setFilter('all'); applyPositions();
-  if (selectedObj) updateDisplacementDisplay(partRecords.get(selectedObj));
+  if (selectedObj) { updateDisplacementDisplay(partRecords.get(selectedObj)); syncFloatUiVisibility(); }
 });
 
 function setMode(mode) {
   currentMode = mode;
   document.getElementById('mode-orbit').classList.toggle('active', mode === 'orbit');
   document.getElementById('mode-walk').classList.toggle('active', mode === 'walk');
-  document.getElementById('mode-drag').classList.toggle('active', mode === 'drag');
-  document.getElementById('btn-drag-top').classList.toggle('active', mode === 'drag');
   document.getElementById('walk-pad').classList.toggle('visible', mode === 'walk');
-  if (mode === 'drag') {
-    orbit.enabled = true; if (selectedObj) transform.attach(selectedObj);
-    document.getElementById('hint-bar').textContent = 'Parça Ayır aktif: Bir assembly veya cıvataya tıkla, renkli X-Y-Z oklarından sürükle';
-  } else if (mode === 'walk') {
-    transform.detach(); orbit.enabled = true;
+  orbit.enabled = true;
+  if (mode === 'walk') {
     document.getElementById('hint-bar').textContent = 'Yürüyüş modu: W A S D veya sol alt kol ile yürü, Q/E ile yüksel/in';
   } else {
-    transform.detach(); orbit.enabled = true;
-    document.getElementById('hint-bar').textContent = 'Parçaya veya cıvataya tıkla: teknik özellikleri gör · "Parça Ayır" ile seçtiğini sürükle';
+    document.getElementById('hint-bar').textContent = 'Parçaya tıkla: özellikler · Çift tıkla: sürükleyip ayır · Ayrılan parçaya tıkla: Monte Et';
   }
 }
 document.getElementById('mode-orbit').onclick = () => setMode('orbit');
 document.getElementById('mode-walk').onclick = () => setMode('walk');
-document.getElementById('mode-drag').onclick = () => setMode('drag');
-document.getElementById('btn-drag-top').onclick = () => setMode(currentMode === 'drag' ? 'orbit' : 'drag');
 document.getElementById('insp-close').onclick = clearSelection;
-document.getElementById('insp-move').onclick = () => { setMode('drag'); if (selectedObj) transform.attach(selectedObj); };
+document.getElementById('insp-move').onclick = () => {
+  if (selectedObj) { floatMoveActive = true; syncFloatUiVisibility(); }
+};
 document.getElementById('insp-focus').onclick = () => {
   if (!selectedObj) return;
   const b = new THREE.Box3().setFromObject(selectedObj);
@@ -1013,11 +1229,37 @@ document.getElementById('insp-focus').onclick = () => {
   flyCamera(c.clone().add(dir.multiplyScalar(sz * 1.9)), c);
 };
 document.getElementById('insp-reset').onclick = () => {
-  if (!selectedObj) return;
-  const rec = partRecords.get(selectedObj);
-  if (rec) { rec.userOffset.set(0, 0, 0); applyPositions(); updateDisplacementDisplay(rec); }
+  if (selectedObj) smoothMountObject(selectedObj);
 };
 document.getElementById('insp-hide').onclick = () => { if (!selectedObj) return; selectedObj.visible = false; clearSelection(); };
+
+// ---------- Mobile & Desktop Fullscreen Toggle ----------
+function enterFullscreen() {
+  document.body.classList.add('zen-fullscreen');
+  const el = document.documentElement;
+  if (el.requestFullscreen) {
+    el.requestFullscreen().catch(() => {});
+  } else if (el.webkitRequestFullscreen) {
+    try { el.webkitRequestFullscreen(); } catch (_) {}
+  }
+}
+function exitFullscreen() {
+  document.body.classList.remove('zen-fullscreen');
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+    try { document.webkitExitFullscreen(); } catch (_) {}
+  }
+}
+document.getElementById('btn-fullscreen').onclick = () => {
+  if (document.body.classList.contains('zen-fullscreen') || document.fullscreenElement) exitFullscreen();
+  else enterFullscreen();
+};
+document.getElementById('zen-exit').onclick = exitFullscreen;
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) document.body.classList.remove('zen-fullscreen');
+  onViewportResize();
+});
 
 document.querySelectorAll('[data-view]').forEach(btn => {
   btn.onclick = () => {
@@ -1074,7 +1316,7 @@ searchBox.addEventListener('input', () => {
       const isBolt = m?.kind === 'bolt';
       div.innerHTML = `<span>${m?.mark || rec.name}</span><span class="${isBolt ? 'tag-bolt' : 'tag-asm'}">${isBolt ? (m.bolt.count+'x') : 'ASM'}</span>`;
       div.onclick = () => {
-        selectObject(obj, currentMode === 'drag');
+        selectObject(obj, false);
         const bb = new THREE.Box3().setFromObject(obj);
         const bc = bb.getCenter(new THREE.Vector3());
         const sz = Math.max(bb.getSize(new THREE.Vector3()).length(), 0.55);
@@ -1153,13 +1395,35 @@ function animate(now) {
     if (joy.elev !== 0) move.y += joy.elev;
     if (move.lengthSq() > 0.0001) { move.multiplyScalar(speed); camera.position.add(move); orbit.target.add(move); }
   }
+  if (mountAnims.size > 0) {
+    for (const [obj, anim] of mountAnims.entries()) {
+      const p = Math.min(1, (now - anim.t0) / anim.dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      const rec = partRecords.get(obj);
+      if (rec) {
+        rec.userOffset.copy(anim.startOffset).multiplyScalar(1 - ease);
+        obj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
+        if (obj === selectedObj) updateDisplacementDisplay(rec);
+      }
+      if (p >= 1) {
+        if (rec) rec.userOffset.set(0, 0, 0);
+        mountAnims.delete(obj);
+        if (obj === selectedObj) syncFloatUiVisibility();
+      }
+    }
+  }
   orbit.update();
+  updateFloatUiScreenPos();
   renderer.render(scene, camera);
 }
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+function onViewportResize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+window.addEventListener('resize', onViewportResize);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportResize);
 initApp();
 requestAnimationFrame(animate);
 </script>
