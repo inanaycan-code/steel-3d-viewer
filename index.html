@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#11161d" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="manifest" href="./manifest.json" />
+<title>Steel 3D — AquaCity Poprad Montaj & Cıvata Görüntüleyici</title>
+<style>
+  :root {
+    --bg: #11161d;
+    --panel: rgba(18, 24, 33, 0.86);
+    --panel-solid: #141b25;
+    --border: rgba(255, 255, 255, 0.11);
+    --text: #eef2f7;
+    --muted: #98a6b8;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.16);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.18);
+    --danger: #ef4444;
+    --success: #22c55e;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    touch-action: none;
+  }
+  #canvas-wrap { position: fixed; inset: 0; z-index: 1; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .topbar {
+    position: fixed; top: 12px; left: 12px; right: 12px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    pointer-events: none;
+  }
+  .brand-card {
+    pointer-events: auto;
+    display: flex; align-items: center; gap: 10px;
+    background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 9px 14px; max-width: min(440px, 72vw);
+    box-shadow: 0 8px 28px rgba(0,0,0,0.35);
+  }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+    background: var(--accent); box-shadow: 0 0 12px var(--accent);
+  }
+  .brand-title { font-size: 14px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .top-actions { pointer-events: auto; display: flex; align-items: center; gap: 6px; }
+  .pill-btn {
+    appearance: none; border: 1px solid var(--border); background: var(--panel);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    color: var(--text); border-radius: 12px; padding: 9px 12px;
+    font-size: 12.5px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: all 0.16s ease; box-shadow: 0 6px 20px rgba(0,0,0,0.28);
+  }
+  .pill-btn:hover { border-color: rgba(255,255,255,0.28); background: rgba(28, 37, 50, 0.92); }
+  .pill-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #e0f2fe; }
+  .pill-btn.amber.active { background: var(--amber-soft); border-color: var(--amber); color: #fef3c7; }
+
+  .drawer {
+    position: fixed; top: 68px; right: 12px; z-index: 20;
+    width: 300px; max-height: calc(100vh - 84px); overflow-y: auto;
+    background: var(--panel); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px; box-shadow: 0 14px 40px rgba(0,0,0,0.45);
+    transition: transform 0.22s ease, opacity 0.22s ease;
+  }
+  .drawer.collapsed { transform: translateX(340px); opacity: 0; pointer-events: none; }
+  .sec-title {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--muted); margin: 12px 0 7px;
+  }
+  .sec-title:first-child { margin-top: 0; }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .ctrl-btn {
+    appearance: none; border: 1px solid var(--border); background: rgba(255,255,255,0.04);
+    color: var(--text); border-radius: 10px; padding: 8px 8px;
+    font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
+    transition: all 0.15s ease;
+  }
+  .ctrl-btn:hover { background: rgba(255,255,255,0.10); }
+  .ctrl-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #e0f2fe; }
+  .ctrl-btn.amber.active { background: var(--amber-soft); border-color: var(--amber); color: #fef3c7; }
+
+  .slider-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .slider-row input[type=range] { flex: 1; accent-color: var(--accent); height: 6px; cursor: pointer; }
+  .slider-val { font-size: 12px; font-weight: 700; min-width: 38px; text-align: right; color: var(--accent); }
+
+  .search-input {
+    width: 100%; padding: 8px 11px; border-radius: 10px;
+    border: 1px solid var(--border); background: rgba(0,0,0,0.28);
+    color: var(--text); font-size: 12.5px; outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .search-results { margin-top: 6px; max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+  .search-item {
+    padding: 6px 9px; border-radius: 8px; background: rgba(255,255,255,0.04);
+    font-size: 11.5px; cursor: pointer; display: flex; justify-content: space-between; gap: 6px;
+  }
+  .search-item:hover { background: var(--accent-soft); }
+  .tag-bolt { color: var(--amber); font-weight: 700; font-size: 10.5px; }
+  .tag-asm { color: var(--accent); font-weight: 700; font-size: 10.5px; }
+
+  .inspector {
+    position: fixed; left: 12px; bottom: 12px; z-index: 25;
+    width: min(370px, calc(100vw - 24px));
+    background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px 16px; box-shadow: 0 16px 42px rgba(0,0,0,0.55);
+    display: none;
+  }
+  .inspector.open { display: block; animation: slideUp 0.18s ease; }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  .insp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .insp-badge {
+    display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
+    padding: 3px 8px; border-radius: 999px; margin-bottom: 5px;
+    background: var(--accent-soft); color: var(--accent);
+  }
+  .insp-badge.bolt { background: var(--amber-soft); color: var(--amber); }
+  .insp-badge.roof { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+  .insp-title { font-size: 15.5px; font-weight: 800; line-height: 1.25; }
+  .insp-role { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .insp-close {
+    border: none; background: rgba(255,255,255,0.08); color: var(--text);
+    width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 15px; flex-shrink: 0;
+  }
+  .insp-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 11px;
+    padding-top: 10px; border-top: 1px solid var(--border);
+  }
+  .kv { background: rgba(255,255,255,0.035); border-radius: 9px; padding: 7px 9px; }
+  .kv.full { grid-column: 1 / -1; }
+  .kv-k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .kv-v { font-size: 12.5px; font-weight: 700; margin-top: 2px; color: var(--text); word-break: break-word; }
+  .insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+  .insp-actions .ctrl-btn { flex: 1; min-width: 96px; }
+
+  .walk-pad { position: fixed; left: 16px; bottom: 16px; z-index: 22; display: none; align-items: flex-end; gap: 12px; }
+  .walk-pad.visible { display: flex; }
+  .joy-base {
+    width: 108px; height: 108px; border-radius: 50%;
+    background: rgba(18,24,33,0.68); border: 1.5px solid rgba(255,255,255,0.18);
+    position: relative; touch-action: none;
+  }
+  .joy-knob {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: var(--accent); opacity: 0.88;
+    position: absolute; left: 32px; top: 32px; pointer-events: none;
+    box-shadow: 0 4px 16px rgba(56,189,248,0.45);
+  }
+  .elev-btns { display: flex; flex-direction: column; gap: 6px; }
+  .elev-btn {
+    width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--text); font-size: 17px; font-weight: 700;
+  }
+
+  .hint-bar {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 15;
+    background: rgba(15, 21, 29, 0.78); backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 6px 14px; font-size: 11.5px; color: var(--muted);
+    white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  #loader {
+    position: fixed; inset: 0; z-index: 50;
+    background: radial-gradient(circle at 50% 40%, #1b2432 0%, #0e131a 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    transition: opacity 0.35s ease;
+  }
+  #loader.hide { opacity: 0; pointer-events: none; }
+  .spinner {
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.12); border-top-color: var(--accent);
+    animation: spin 0.85s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .load-text { font-size: 14px; font-weight: 600; color: var(--text); }
+  .load-sub { font-size: 12px; color: var(--muted); }
+
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,0.62);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-card {
+    width: min(420px, 100%); background: var(--panel-solid);
+    border: 1px solid var(--border); border-radius: 18px; padding: 18px;
+  }
+  .proj-item {
+    padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.03); margin-top: 8px; cursor: pointer;
+  }
+  .proj-item:hover, .proj-item.active { border-color: var(--accent); background: var(--accent-soft); }
+
+  @media (max-width: 720px) {
+    .drawer { width: min(310px, calc(100vw - 24px)); top: 64px; max-height: 70vh; }
+    .brand-sub { display: none; }
+    .hint-bar { display: none; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="canvas-wrap"></div>
+
+<div id="loader">
+  <div class="spinner"></div>
+  <div class="load-text" id="load-title">3D Çelik Model Yükleniyor...</div>
+  <div class="load-sub" id="load-sub">RAL 9001 dokular ve cıvata bağlantıları hazırlanıyor</div>
+</div>
+
+<div class="topbar">
+  <div class="brand-card">
+    <div class="brand-dot"></div>
+    <div style="min-width:0">
+      <div class="brand-title" id="proj-title">AquaCity Poprad — 3D Çelik</div>
+      <div class="brand-sub" id="proj-sub">RAL 9001 · Kaynaklı Assembly & Tıklanabilir Cıvata</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button class="pill-btn amber" id="btn-drag-top" title="Seçili parçayı 3D oklarla sürükleyip ayır">✋ Parça Ayır</button>
+    <button class="pill-btn" id="btn-proj-modal" title="Proje listesi">📁 Projeler</button>
+    <button class="pill-btn active" id="btn-drawer-toggle">⚙️ Araçlar</button>
+  </div>
+</div>
+
+<div class="drawer" id="drawer">
+  <div class="sec-title">Etkileşim Modu</div>
+  <div class="btn-grid-3">
+    <button class="ctrl-btn active" id="mode-orbit">🔄 Orbit</button>
+    <button class="ctrl-btn" id="mode-walk">🚶 Yürü</button>
+    <button class="ctrl-btn amber" id="mode-drag">✋ Ayır</button>
+  </div>
+
+  <div class="sec-title">Hızlı Kamera Açıları</div>
+  <div class="btn-grid">
+    <button class="ctrl-btn" data-view="overview">Genel 3D</button>
+    <button class="ctrl-btn" data-view="floor">Zemin Gözü</button>
+    <button class="ctrl-btn" data-view="platform">Platform Üstü</button>
+    <button class="ctrl-btn" data-view="roof">Tavan Kaynakları</button>
+    <button class="ctrl-btn" data-view="bolts" style="grid-column:1/-1">🔩 Cıvata Bağlantısı Yakın Plan</button>
+  </div>
+
+  <div class="sec-title">Patlatma & Montaj Sırası</div>
+  <div class="slider-row">
+    <input type="range" id="explode-slider" min="0" max="100" value="0" />
+    <span class="slider-val" id="explode-val">0%</span>
+  </div>
+  <div class="btn-grid">
+    <button class="ctrl-btn" id="btn-play-seq">▶ Montajı Oynat</button>
+    <button class="ctrl-btn" id="btn-reset-all">↺ Tümünü Oturt</button>
+  </div>
+
+  <div class="sec-title">Görünüm Filtresi</div>
+  <div class="btn-grid-3">
+    <button class="ctrl-btn active" data-filter="all">Tümü</button>
+    <button class="ctrl-btn" data-filter="bolts">🔩 Cıvata</button>
+    <button class="ctrl-btn" data-filter="xray">Şeffaf</button>
+  </div>
+
+  <div class="sec-title">Marka / Cıvata Ara</div>
+  <input type="text" class="search-input" id="search-box" placeholder="Örn: P1, SP1, PB4, M16, M20, 1126..." />
+  <div class="search-results" id="search-results"></div>
+</div>
+
+<div class="inspector" id="inspector">
+  <div class="insp-head">
+    <div>
+      <span class="insp-badge" id="insp-badge">ASSEMBLY</span>
+      <div class="insp-title" id="insp-title">(130)-P1</div>
+      <div class="insp-role" id="insp-role">Ana Zemin Kolonu</div>
+    </div>
+    <button class="insp-close" id="insp-close">✕</button>
+  </div>
+  <div class="insp-grid" id="insp-grid"></div>
+  <div class="insp-actions">
+    <button class="ctrl-btn amber" id="insp-move">✋ Bu Parçayı Ayır</button>
+    <button class="ctrl-btn" id="insp-focus">🎯 Yakınlaştır</button>
+    <button class="ctrl-btn" id="insp-reset">↺ Yerine Oturt</button>
+    <button class="ctrl-btn" id="insp-hide">👁 Gizle</button>
+  </div>
+</div>
+
+<div class="walk-pad" id="walk-pad">
+  <div class="joy-base" id="joy-base"><div class="joy-knob" id="joy-knob"></div></div>
+  <div class="elev-btns">
+    <button class="elev-btn" id="elev-up">▲</button>
+    <button class="elev-btn" id="elev-down">▼</button>
+  </div>
+</div>
+
+<div class="hint-bar" id="hint-bar">Parçaya veya cıvataya tıkla: teknik özellikleri gör · "Parça Ayır" ile seçtiğini sürükle</div>
+
+<div class="modal-bg" id="proj-modal">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div style="font-size:15px;font-weight:800">3D Çelik Projeleri</div>
+      <button class="insp-close" id="proj-modal-close">✕</button>
+    </div>
+    <div id="proj-list" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+function createPowderCoatTextures() {
+  const size = 256;
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+  const img = bctx.createImageData(size, size);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 118 + Math.floor((Math.random() - 0.5) * 32);
+    img.data[i] = img.data[i+1] = img.data[i+2] = v;
+    img.data[i+3] = 255;
+  }
+  bctx.putImageData(img, 0, 0);
+  const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+  bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
+  bumpTex.repeat.set(6, 6);
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = roughCanvas.height = size;
+  const rctx = roughCanvas.getContext('2d');
+  const rimg = rctx.createImageData(size, size);
+  for (let i = 0; i < rimg.data.length; i += 4) {
+    const v = 90 + Math.floor((Math.random() - 0.5) * 28);
+    rimg.data[i] = rimg.data[i+1] = rimg.data[i+2] = v;
+    rimg.data[i+3] = 255;
+  }
+  rctx.putImageData(rimg, 0, 0);
+  const roughTex = new THREE.CanvasTexture(roughCanvas);
+  roughTex.wrapS = roughTex.wrapT = THREE.RepeatWrapping;
+  roughTex.repeat.set(6, 6);
+  return { bumpTex, roughTex };
+}
+
+function createBrushedMetalTexture() {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y++) {
+    const shade = 115 + Math.floor(Math.random() * 35);
+    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    ctx.fillRect(0, y, size, 1);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+const wrap = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x161d27);
+scene.fog = new THREE.FogExp2(0x161d27, 0.011);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.85;
+
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.04, 250);
+camera.position.set(11.5, 7.8, 12.2);
+
+scene.add(new THREE.HemisphereLight(0xf3f7ff, 0x263142, 0.65));
+const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.85);
+keyLight.position.set(14, 22, 12);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 65;
+const d = 16;
+keyLight.shadow.camera.left = -d; keyLight.shadow.camera.right = d;
+keyLight.shadow.camera.top = d; keyLight.shadow.camera.bottom = -d;
+keyLight.shadow.bias = -0.0004;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0xa9c8f0, 0.72);
+fillLight.position.set(-14, 10, -10);
+scene.add(fillLight);
+
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(45, 64),
+  new THREE.MeshStandardMaterial({ color: 0x1b232f, roughness: 0.78, metalness: 0.08 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -0.005;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const grid = new THREE.GridHelper(32, 32, 0x3b4d63, 0x243040);
+grid.position.y = 0.002;
+scene.add(grid);
+
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+orbit.dampingFactor = 0.07;
+orbit.maxPolarAngle = Math.PI * 0.495;
+orbit.minDistance = 0.35;
+orbit.maxDistance = 60;
+orbit.target.set(0, 3.2, 0);
+
+const transform = new TransformControls(camera, renderer.domElement);
+transform.setSize(0.85);
+transform.setMode('translate');
+transform.addEventListener('dragging-changed', (e) => {
+  orbit.enabled = !e.value && currentMode !== 'walk';
+});
+transform.addEventListener('objectChange', () => {
+  if (selectedObj) {
+    const rec = partRecords.get(selectedObj);
+    if (rec) {
+      rec.userOffset.copy(selectedObj.position).sub(rec.basePos).sub(rec.currentExplodeOffset);
+      updateDisplacementDisplay(rec);
+    }
+  }
+});
+scene.add(transform.getHelper());
+
+const { bumpTex, roughTex } = createPowderCoatTextures();
+const brushedTex = createBrushedMetalTexture();
+
+const MAT_STEEL_RAL9001 = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(0xe6e1d3), metalness: 0.32, roughness: 0.38,
+  roughnessMap: roughTex, bumpMap: bumpTex, bumpScale: 0.004,
+  clearcoat: 0.28, clearcoatRoughness: 0.32, envMapIntensity: 1.05
+});
+const MAT_BOLT_DARK = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(0x2d3540), metalness: 0.92, roughness: 0.24,
+  bumpMap: brushedTex, bumpScale: 0.003,
+  clearcoat: 0.20, clearcoatRoughness: 0.18, envMapIntensity: 1.55
+});
+const MAT_BOLT_ANCHOR = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(0xa6b2be), metalness: 0.95, roughness: 0.18,
+  bumpMap: brushedTex, bumpScale: 0.002, envMapIntensity: 1.65
+});
+const MAT_ROOF_PLATE = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(0xc9352b), metalness: 0.42, roughness: 0.34,
+  bumpMap: bumpTex, bumpScale: 0.005, clearcoat: 0.22, envMapIntensity: 1.1
+});
+const MAT_TRUSS = new THREE.MeshStandardMaterial({
+  color: new THREE.Color(0x526174), metalness: 0.45, roughness: 0.48, transparent: true, opacity: 0.40
+});
+
+let currentMode = 'orbit';
+let currentFilter = 'all';
+let selectedObj = null;
+let modelRoot = null;
+let projectMeta = null;
+const partRecords = new Map();
+const allClickable = [];
+let explodeAmount = 0;
+let playingSeq = false;
+let seqProgress = 0;
+let camAnim = null;
+
+function flyCamera(pos, target, duration = 650) {
+  camAnim = { startPos: camera.position.clone(), endPos: pos.clone(), startTgt: orbit.target.clone(), endTgt: target.clone(), t0: performance.now(), dur: duration };
+}
+
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/');
+const gltfLoader = new GLTFLoader();
+gltfLoader.setDRACOLoader(dracoLoader);
+
+async function initApp() {
+  const params = new URLSearchParams(location.search);
+  let catalog = null;
+  try {
+    const r = await fetch('./projects/catalog.json');
+    catalog = await r.json();
+  } catch (e) {
+    catalog = { defaultProject: '2026-130-aquacity-poprad', projects: [{ id: '2026-130-aquacity-poprad', name: 'AquaCity Poprad', year: 2026, path: 'projects/2026/130-aquacity-poprad' }] };
+  }
+  const pid = params.get('p') || catalog.defaultProject;
+  const proj = catalog.projects.find(x => x.id === pid) || catalog.projects[0];
+  renderProjectList(catalog.projects, proj.id);
+  await loadProject(proj);
+}
+
+function renderProjectList(projects, activeId) {
+  const list = document.getElementById('proj-list');
+  list.innerHTML = '';
+  for (const p of projects) {
+    const el = document.createElement('div');
+    el.className = 'proj-item' + (p.id === activeId ? ' active' : '');
+    el.innerHTML = `<div style="font-weight:700;font-size:13px">${p.name}</div><div style="font-size:11px;color:var(--muted);margin-top:2px">${p.year} · ${p.code || ''} · ${p.category || ''}</div>`;
+    el.onclick = () => { const u = new URL(location.href); u.searchParams.set('p', p.id); location.href = u.toString(); };
+    list.appendChild(el);
+  }
+}
+
+async function loadProject(proj) {
+  const loaderEl = document.getElementById('loader');
+  document.getElementById('load-title').textContent = proj.name + ' Yükleniyor...';
+  const metaRes = await fetch(`./${proj.path}/meta.json`);
+  projectMeta = await metaRes.json();
+
+  document.getElementById('proj-title').textContent = projectMeta.project.title;
+  document.getElementById('proj-sub').textContent = `${projectMeta.project.totalAssemblies} Kaynaklı Assembly · ${projectMeta.project.totalBolts} Gerçek Cıvata (${projectMeta.project.totalBoltGroups} Bağlantı)`;
+
+  const gltf = await new Promise((resolve, reject) => {
+    gltfLoader.load(`./${proj.path}/model.glb`, resolve, (xhr) => {
+      if (xhr.total) {
+        const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+        document.getElementById('load-sub').textContent = `İndiriliyor: %${pct} (${(xhr.loaded/1048576).toFixed(1)} MB)`;
+      }
+    }, reject);
+  });
+
+  modelRoot = gltf.scene;
+  scene.add(modelRoot);
+
+  modelRoot.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    const pmeta = projectMeta.parts[obj.name] || null;
+    let baseMat = MAT_STEEL_RAL9001;
+    if (pmeta) {
+      if (pmeta.kind === 'bolt') {
+        baseMat = (pmeta.bolt && pmeta.bolt.diameterMm >= 20 && pmeta.bolt.lengthMm >= 90) ? MAT_BOLT_ANCHOR : MAT_BOLT_DARK;
+      } else if (pmeta.kind === 'roof_plate') {
+        baseMat = MAT_ROOF_PLATE;
+      } else if (pmeta.kind === 'truss') {
+        baseMat = MAT_TRUSS;
+      }
+    }
+    obj.material = baseMat.clone();
+    const ev = pmeta && pmeta.explode ? new THREE.Vector3(pmeta.explode[0], pmeta.explode[2], -pmeta.explode[1]) : new THREE.Vector3(0, 0.4, 0);
+    partRecords.set(obj, {
+      name: obj.name, meta: pmeta, basePos: obj.position.clone(), explodeVec: ev,
+      userOffset: new THREE.Vector3(), currentExplodeOffset: new THREE.Vector3(),
+      origOpacity: obj.material.opacity, origTransparent: obj.material.transparent,
+      origEmissive: obj.material.emissive ? obj.material.emissive.clone() : new THREE.Color(0x000000)
+    });
+    allClickable.push(obj);
+  });
+
+  const box = new THREE.Box3().setFromObject(modelRoot);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  orbit.target.copy(center);
+  camera.position.set(center.x + size.x * 1.05, center.y + size.y * 0.55, center.z + size.z * 1.15);
+  orbit.update();
+  window.__BOUNDS = { box, center, size };
+  if (window.innerWidth <= 720) {
+    document.getElementById('drawer').classList.add('collapsed');
+    document.getElementById('btn-drawer-toggle').classList.remove('active');
+  }
+  loaderEl.classList.add('hide');
+}
+
+function clearSelection() {
+  if (selectedObj) {
+    const rec = partRecords.get(selectedObj);
+    if (rec && selectedObj.material.emissive) {
+      selectedObj.material.emissive.copy(rec.origEmissive);
+      selectedObj.material.emissiveIntensity = 0;
+    }
+  }
+  selectedObj = null;
+  transform.detach();
+  document.getElementById('inspector').classList.remove('open');
+}
+
+function selectObject(obj, attachGizmo = (currentMode === 'drag')) {
+  if (selectedObj === obj) { if (attachGizmo && obj) transform.attach(obj); return; }
+  clearSelection();
+  if (!obj) return;
+  selectedObj = obj;
+  const rec = partRecords.get(obj);
+  const isBolt = rec?.meta?.kind === 'bolt';
+  if (obj.material.emissive) {
+    obj.material.emissive.setHex(isBolt ? 0xf59e0b : 0x38bdf8);
+    obj.material.emissiveIntensity = isBolt ? 0.55 : 0.35;
+  }
+  if (attachGizmo) transform.attach(obj);
+  renderInspector(rec);
+}
+
+function renderInspector(rec) {
+  const m = rec.meta;
+  const badge = document.getElementById('insp-badge');
+  const title = document.getElementById('insp-title');
+  const role = document.getElementById('insp-role');
+  const gridEl = document.getElementById('insp-grid');
+  badge.className = 'insp-badge';
+  if (!m) {
+    badge.textContent = 'PARÇA'; title.textContent = rec.name; role.textContent = 'Çelik Eleman'; gridEl.innerHTML = '';
+  } else if (m.kind === 'bolt') {
+    badge.classList.add('bolt'); badge.textContent = '🔩 CIVATA BAĞLANTISI'; title.textContent = m.mark; role.textContent = m.role;
+    const b = m.bolt;
+    gridEl.innerHTML = `
+      <div class="kv"><div class="kv-k">Çap & Boy</div><div class="kv-v">M${b.diameterMm} × ${b.lengthMm} mm</div></div>
+      <div class="kv"><div class="kv-k">Bu Bağlantıda Adet</div><div class="kv-v">${b.count} adet</div></div>
+      <div class="kv full"><div class="kv-k">Bağladığı Assembly'ler</div><div class="kv-v">${b.connects.join('  ↔  ')}</div></div>
+      <div class="kv full"><div class="kv-k">Standart / Tip</div><div class="kv-v">${b.standard}</div></div>
+      <div class="kv full"><div class="kv-k">Kaplama / Malzeme</div><div class="kv-v">${b.coating}</div></div>
+      <div class="kv full" id="kv-disp" style="display:none"><div class="kv-k">Sürükleme Mesafesi</div><div class="kv-v" id="kv-disp-val">0 mm</div></div>`;
+  } else {
+    if (m.kind === 'roof_plate') badge.classList.add('roof');
+    badge.textContent = m.kind === 'roof_plate' ? '🔴 TAVAN KAYNAK PLAKASI' : `KAYNAKLI ASSEMBLY · ADIM ${m.phase}`;
+    title.textContent = m.mark; role.textContent = m.role;
+    const sp = m.subParts || { beams: 0, plates: 0 };
+    const sz = m.sizeMm ? `${m.sizeMm[0]} × ${m.sizeMm[1]} × ${m.sizeMm[2]} mm` : '-';
+    gridEl.innerHTML = `
+      <div class="kv"><div class="kv-k">Profil / Plaka</div><div class="kv-v">${sp.beams} profil · ${sp.plates} kaynaklı plaka</div></div>
+      <div class="kv"><div class="kv-k">Boyut (X×Y×Z)</div><div class="kv-v">${sz}</div></div>
+      <div class="kv full"><div class="kv-k">Malzeme & Kaplama</div><div class="kv-v">${m.material}</div></div>
+      ${m.profiles && m.profiles.length ? `<div class="kv full"><div class="kv-k">Kesitler</div><div class="kv-v">${m.profiles.join(', ')}</div></div>` : ''}
+      <div class="kv full" id="kv-disp" style="display:none"><div class="kv-k">Sürükleme Mesafesi</div><div class="kv-v" id="kv-disp-val">0 mm</div></div>`;
+  }
+  updateDisplacementDisplay(rec);
+  document.getElementById('inspector').classList.add('open');
+}
+
+function updateDisplacementDisplay(rec) {
+  const el = document.getElementById('kv-disp');
+  const val = document.getElementById('kv-disp-val');
+  if (!el || !val) return;
+  const u = rec.userOffset;
+  if (u.lengthSq() > 1e-5) {
+    el.style.display = 'block';
+    val.textContent = `ΔX: ${Math.round(u.x*1000)} mm · ΔY: ${Math.round(u.y*1000)} mm · ΔZ: ${Math.round(u.z*1000)} mm`;
+  } else { el.style.display = 'none'; }
+}
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downPos = { x: 0, y: 0 };
+renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (transform.dragging) return;
+  if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 7) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(allClickable.filter(o => o.visible), false);
+  if (hits.length > 0) {
+    let chosen = hits[0].object;
+    const firstDist = hits[0].distance;
+    for (const h of hits) {
+      if (h.distance - firstDist > 0.25) break;
+      if (partRecords.get(h.object)?.meta?.kind === 'bolt') { chosen = h.object; break; }
+    }
+    selectObject(chosen, currentMode === 'drag');
+  } else if (currentMode !== 'drag') { clearSelection(); }
+});
+
+function applyPositions() {
+  for (const [obj, rec] of partRecords.entries()) {
+    rec.currentExplodeOffset.copy(rec.explodeVec).multiplyScalar(explodeAmount);
+    obj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
+  }
+}
+
+document.getElementById('explode-slider').addEventListener('input', (e) => {
+  playingSeq = false;
+  document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat';
+  explodeAmount = Number(e.target.value) / 100;
+  document.getElementById('explode-val').textContent = `${e.target.value}%`;
+  applyPositions();
+});
+document.getElementById('btn-play-seq').addEventListener('click', () => {
+  playingSeq = !playingSeq;
+  if (playingSeq) { seqProgress = 0; document.getElementById('btn-play-seq').textContent = '⏸ Duraklat'; }
+  else { document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat'; }
+});
+document.getElementById('btn-reset-all').addEventListener('click', () => {
+  playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat';
+  explodeAmount = 0; document.getElementById('explode-slider').value = 0; document.getElementById('explode-val').textContent = '0%';
+  for (const [obj, rec] of partRecords.entries()) { obj.visible = true; rec.userOffset.set(0, 0, 0); }
+  setFilter('all'); applyPositions();
+  if (selectedObj) updateDisplacementDisplay(partRecords.get(selectedObj));
+});
+
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById('mode-orbit').classList.toggle('active', mode === 'orbit');
+  document.getElementById('mode-walk').classList.toggle('active', mode === 'walk');
+  document.getElementById('mode-drag').classList.toggle('active', mode === 'drag');
+  document.getElementById('btn-drag-top').classList.toggle('active', mode === 'drag');
+  document.getElementById('walk-pad').classList.toggle('visible', mode === 'walk');
+  if (mode === 'drag') {
+    orbit.enabled = true; if (selectedObj) transform.attach(selectedObj);
+    document.getElementById('hint-bar').textContent = 'Parça Ayır aktif: Bir assembly veya cıvataya tıkla, renkli X-Y-Z oklarından sürükle';
+  } else if (mode === 'walk') {
+    transform.detach(); orbit.enabled = true;
+    document.getElementById('hint-bar').textContent = 'Yürüyüş modu: W A S D veya sol alt kol ile yürü, Q/E ile yüksel/in';
+  } else {
+    transform.detach(); orbit.enabled = true;
+    document.getElementById('hint-bar').textContent = 'Parçaya veya cıvataya tıkla: teknik özellikleri gör · "Parça Ayır" ile seçtiğini sürükle';
+  }
+}
+document.getElementById('mode-orbit').onclick = () => setMode('orbit');
+document.getElementById('mode-walk').onclick = () => setMode('walk');
+document.getElementById('mode-drag').onclick = () => setMode('drag');
+document.getElementById('btn-drag-top').onclick = () => setMode(currentMode === 'drag' ? 'orbit' : 'drag');
+document.getElementById('insp-close').onclick = clearSelection;
+document.getElementById('insp-move').onclick = () => { setMode('drag'); if (selectedObj) transform.attach(selectedObj); };
+document.getElementById('insp-focus').onclick = () => {
+  if (!selectedObj) return;
+  const b = new THREE.Box3().setFromObject(selectedObj);
+  const c = b.getCenter(new THREE.Vector3());
+  const sz = Math.max(b.getSize(new THREE.Vector3()).length(), 0.45);
+  const dir = camera.position.clone().sub(orbit.target).normalize();
+  flyCamera(c.clone().add(dir.multiplyScalar(sz * 1.9)), c);
+};
+document.getElementById('insp-reset').onclick = () => {
+  if (!selectedObj) return;
+  const rec = partRecords.get(selectedObj);
+  if (rec) { rec.userOffset.set(0, 0, 0); applyPositions(); updateDisplacementDisplay(rec); }
+};
+document.getElementById('insp-hide').onclick = () => { if (!selectedObj) return; selectedObj.visible = false; clearSelection(); };
+
+document.querySelectorAll('[data-view]').forEach(btn => {
+  btn.onclick = () => {
+    const b = window.__BOUNDS; if (!b) return; const c = b.center; const v = btn.dataset.view;
+    if (v === 'overview') flyCamera(new THREE.Vector3(c.x + b.size.x * 1.05, c.y + b.size.y * 0.55, c.z + b.size.z * 1.15), c);
+    else if (v === 'floor') flyCamera(new THREE.Vector3(c.x + 6.5, 1.7, c.z + 7.2), new THREE.Vector3(c.x, 2.2, c.z));
+    else if (v === 'platform') flyCamera(new THREE.Vector3(c.x + 1.4, 4.9, c.z + 2.8), new THREE.Vector3(c.x - 1.2, 4.3, c.z - 1.5));
+    else if (v === 'roof') flyCamera(new THREE.Vector3(c.x + 4.5, b.box.max.y + 1.8, c.z + 5.0), new THREE.Vector3(c.x, b.box.max.y - 0.5, c.z));
+    else if (v === 'bolts') {
+      let targetBolt = null;
+      for (const [obj, rec] of partRecords.entries()) {
+        if (rec.meta?.kind === 'bolt' && rec.meta.bolt.diameterMm >= 16) { targetBolt = obj; if (rec.meta.bolt.count >= 4) break; }
+      }
+      if (targetBolt) {
+        const bb = new THREE.Box3().setFromObject(targetBolt);
+        const bc = bb.getCenter(new THREE.Vector3());
+        flyCamera(bc.clone().add(new THREE.Vector3(0.75, 0.42, 0.85)), bc);
+        selectObject(targetBolt, false);
+      }
+    }
+  };
+});
+
+function setFilter(f) {
+  currentFilter = f;
+  document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b.dataset.filter === f));
+  for (const [obj, rec] of partRecords.entries()) {
+    const isBolt = rec.meta?.kind === 'bolt', isRoof = rec.meta?.kind === 'roof_plate';
+    if (f === 'all') { obj.material.transparent = rec.origTransparent; obj.material.opacity = rec.origOpacity; obj.material.depthWrite = !rec.origTransparent; }
+    else if (f === 'bolts') {
+      if (isBolt || isRoof) { obj.material.transparent = false; obj.material.opacity = 1.0; obj.material.depthWrite = true; }
+      else { obj.material.transparent = true; obj.material.opacity = 0.14; obj.material.depthWrite = false; }
+    } else if (f === 'xray') {
+      if (isBolt) { obj.material.transparent = false; obj.material.opacity = 1.0; obj.material.depthWrite = true; }
+      else { obj.material.transparent = true; obj.material.opacity = 0.30; obj.material.depthWrite = false; }
+    }
+  }
+}
+document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => setFilter(b.dataset.filter));
+
+const searchBox = document.getElementById('search-box');
+const searchResults = document.getElementById('search-results');
+searchBox.addEventListener('input', () => {
+  const q = searchBox.value.trim().toLowerCase();
+  searchResults.innerHTML = '';
+  if (!q) return;
+  let found = 0;
+  for (const [obj, rec] of partRecords.entries()) {
+    const m = rec.meta;
+    const hay = `${rec.name} ${m?.mark || ''} ${m?.role || ''} ${m?.bolt ? 'm'+m.bolt.diameterMm+'x'+m.bolt.lengthMm+' '+m.bolt.connects.join(' ') : ''}`.toLowerCase();
+    if (hay.includes(q)) {
+      const div = document.createElement('div');
+      div.className = 'search-item';
+      const isBolt = m?.kind === 'bolt';
+      div.innerHTML = `<span>${m?.mark || rec.name}</span><span class="${isBolt ? 'tag-bolt' : 'tag-asm'}">${isBolt ? (m.bolt.count+'x') : 'ASM'}</span>`;
+      div.onclick = () => {
+        selectObject(obj, currentMode === 'drag');
+        const bb = new THREE.Box3().setFromObject(obj);
+        const bc = bb.getCenter(new THREE.Vector3());
+        const sz = Math.max(bb.getSize(new THREE.Vector3()).length(), 0.55);
+        flyCamera(bc.clone().add(new THREE.Vector3(sz * 1.4, sz * 0.8, sz * 1.4)), bc);
+      };
+      searchResults.appendChild(div);
+      if (++found >= 18) break;
+    }
+  }
+});
+
+document.getElementById('btn-drawer-toggle').onclick = () => {
+  const open = document.getElementById('drawer').classList.toggle('collapsed');
+  document.getElementById('btn-drawer-toggle').classList.toggle('active', !open);
+};
+document.getElementById('btn-proj-modal').onclick = () => document.getElementById('proj-modal').classList.add('open');
+document.getElementById('proj-modal-close').onclick = () => document.getElementById('proj-modal').classList.remove('open');
+
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.code] = true; });
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+const joy = { active: false, dx: 0, dy: 0, elev: 0 };
+const joyBase = document.getElementById('joy-base');
+const joyKnob = document.getElementById('joy-knob');
+joyBase.addEventListener('pointerdown', (e) => { joy.active = true; joyBase.setPointerCapture(e.pointerId); updateJoy(e); });
+joyBase.addEventListener('pointermove', (e) => { if (joy.active) updateJoy(e); });
+joyBase.addEventListener('pointerup', () => { joy.active = false; joy.dx = 0; joy.dy = 0; joyKnob.style.left = '32px'; joyKnob.style.top = '32px'; });
+function updateJoy(e) {
+  const r = joyBase.getBoundingClientRect();
+  let x = (e.clientX - r.left - r.width / 2) / (r.width / 2);
+  let y = (e.clientY - r.top - r.height / 2) / (r.height / 2);
+  const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
+  joy.dx = x; joy.dy = y;
+  joyKnob.style.left = `${32 + x * 32}px`; joyKnob.style.top = `${32 + y * 32}px`;
+}
+document.getElementById('elev-up').addEventListener('pointerdown', () => joy.elev = 1);
+document.getElementById('elev-up').addEventListener('pointerup', () => joy.elev = 0);
+document.getElementById('elev-down').addEventListener('pointerdown', () => joy.elev = -1);
+document.getElementById('elev-down').addEventListener('pointerup', () => joy.elev = 0);
+
+let lastT = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastT) / 1000, 0.05); lastT = now;
+  if (camAnim) {
+    const p = Math.min(1, (now - camAnim.t0) / camAnim.dur);
+    const ease = 1 - Math.pow(1 - p, 3);
+    camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+    orbit.target.lerpVectors(camAnim.startTgt, camAnim.endTgt, ease);
+    if (p >= 1) camAnim = null;
+  }
+  if (playingSeq) {
+    seqProgress += dt * 0.55;
+    if (seqProgress >= 6.8) { seqProgress = 6.8; playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat'; }
+    for (const [obj, rec] of partRecords.entries()) {
+      const ph = rec.meta?.phase ?? 4;
+      if (ph === 0) { obj.visible = true; continue; }
+      const localP = Math.max(0, Math.min(1, seqProgress - (ph - 1)));
+      const ease = 1 - Math.pow(1 - localP, 3);
+      obj.visible = localP > 0.01;
+      rec.currentExplodeOffset.copy(rec.explodeVec).multiplyScalar(1 - ease);
+      obj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
+    }
+  }
+  if (currentMode === 'walk') {
+    const speed = 3.8 * dt;
+    const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+    const move = new THREE.Vector3();
+    if (keys['KeyW'] || keys['ArrowUp']) move.add(fwd);
+    if (keys['KeyS'] || keys['ArrowDown']) move.sub(fwd);
+    if (keys['KeyD'] || keys['ArrowRight']) move.add(right);
+    if (keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
+    if (keys['KeyE']) move.y += 1; if (keys['KeyQ']) move.y -= 1;
+    if (joy.active) { move.addScaledVector(fwd, -joy.dy); move.addScaledVector(right, joy.dx); }
+    if (joy.elev !== 0) move.y += joy.elev;
+    if (move.lengthSq() > 0.0001) { move.multiplyScalar(speed); camera.position.add(move); orbit.target.add(move); }
+  }
+  orbit.update();
+  renderer.render(scene, camera);
+}
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+initApp();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
