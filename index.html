@@ -246,6 +246,34 @@
   .kv-v { font-size: 12.5px; font-weight: 700; margin-top: 2px; color: var(--text); word-break: break-word; }
   .insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
   .insp-actions .ctrl-btn { flex: 1; min-width: 96px; }
+  .bolt-cad-wrap {
+    position: relative; width: 100%; height: 170px; margin-top: 10px;
+    border-radius: 11px; overflow: hidden; display: none; cursor: pointer;
+    background: radial-gradient(circle at 50% 42%, #1d2838 0%, #0d131b 100%);
+    border: 1px solid rgba(245, 158, 11, 0.28);
+    box-shadow: inset 0 0 24px rgba(0,0,0,0.45);
+  }
+  .bolt-cad-wrap.visible { display: block; }
+  #bolt-cad-canvas { width: 100%; height: 100%; display: block; }
+  .bolt-cad-phase {
+    position: absolute; left: 8px; bottom: 7px; z-index: 2;
+    font-size: 10.5px; font-weight: 700; color: #e2e8f0;
+    background: rgba(11, 17, 25, 0.78); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 999px;
+    padding: 3px 9px; pointer-events: none;
+  }
+  .bolt-cad-play {
+    position: absolute; right: 8px; bottom: 7px; z-index: 2;
+    font-size: 10.5px; font-weight: 700; color: #fde68a;
+    background: rgba(11, 17, 25, 0.78); border: 1px solid rgba(245,158,11,0.35);
+    border-radius: 999px; padding: 3px 9px; pointer-events: none;
+  }
+  .bolt-cad-legend {
+    position: absolute; left: 8px; top: 7px; z-index: 2;
+    font-size: 9.8px; font-weight: 700; color: #94a3b8; letter-spacing: 0.03em;
+    background: rgba(11, 17, 25, 0.65); border-radius: 6px; padding: 2px 7px;
+    pointer-events: none;
+  }
 
   .walk-pad { position: fixed; left: 16px; bottom: 16px; z-index: 22; display: none; align-items: flex-end; gap: 12px; }
   .walk-pad.visible { display: flex; }
@@ -328,6 +356,7 @@
     .kv-v { font-size: 11px; }
     .insp-actions { gap: 5px; margin-top: 7px; }
     .insp-actions .ctrl-btn { padding: 6px 5px; font-size: 11px; min-width: 72px; }
+    .bolt-cad-wrap { height: 128px; margin-top: 7px; }
     .hint-bar { display: none; }
   }
 </style>
@@ -411,7 +440,6 @@
       <div class="toggle-row on" data-layer="slide"><span>Kaydırak Gövdesi</span><span class="toggle-pill"></span></div>
       <div class="toggle-row on" data-layer="env_pool"><span>Havuz & Zemin</span><span class="toggle-pill"></span></div>
       <div class="toggle-row on" data-layer="env_roof"><span>Çatı Kirişleri</span><span class="toggle-pill"></span></div>
-      <div class="toggle-row" id="toggle-bolts-only"><span>Cıvataları Öne Çıkar</span><span class="toggle-pill"></span></div>
     </div>
     <div>
       <div class="sec-title">Çelik Kaplama</div>
@@ -449,6 +477,12 @@
       <div class="insp-role" id="insp-role">Ana Zemin Kolonu</div>
     </div>
     <button class="insp-close" id="insp-close">✕</button>
+  </div>
+  <div class="bolt-cad-wrap" id="bolt-cad-wrap" title="Duraklat / Oynat için tıkla">
+    <canvas id="bolt-cad-canvas"></canvas>
+    <div class="bolt-cad-legend" id="bolt-cad-legend">Cıvata · 2 Pul · Plaka · Somun</div>
+    <div class="bolt-cad-phase" id="bolt-cad-phase">Somun sökülüyor...</div>
+    <div class="bolt-cad-play" id="bolt-cad-play">⏸</div>
   </div>
   <div class="insp-grid" id="insp-grid"></div>
   <div class="insp-actions">
@@ -1177,6 +1211,295 @@ function smoothMountObject(obj) {
   syncFloatUiVisibility();
 }
 
+// ---------- Mechanical 3D Bolt Exploded / Assembly CAD Preview ----------
+const BoltCadPreview = (() => {
+  const wrapEl = document.getElementById('bolt-cad-wrap');
+  const canvasEl = document.getElementById('bolt-cad-canvas');
+  const phaseEl = document.getElementById('bolt-cad-phase');
+  const playEl = document.getElementById('bolt-cad-play');
+  const legendEl = document.getElementById('bolt-cad-legend');
+
+  let miniRenderer = null, miniScene = null, miniCam = null, rootGroup = null;
+  let active = false, paused = false, animT = 0;
+  let parts = null; // { bolt, washer1, washer2, nut, base, dims }
+
+  function makeRingGeometry(outerR, innerR, thickness, segments = 36) {
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: true, bevelThickness: thickness * 0.14, bevelSize: thickness * 0.12, bevelSegments: 2, curveSegments: segments });
+    geo.translate(0, 0, -thickness / 2);
+    geo.rotateY(Math.PI / 2); // align hole axis along X
+    return geo;
+  }
+
+  function makeHexNutGeometry(outerR, innerR, thickness) {
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const x = Math.cos(a) * outerR, y = Math.sin(a) * outerR;
+      if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+    }
+    shape.closePath();
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: true, bevelThickness: thickness * 0.08, bevelSize: thickness * 0.06, bevelSegments: 2, curveSegments: 24 });
+    geo.translate(0, 0, -thickness / 2);
+    geo.rotateY(Math.PI / 2);
+    return geo;
+  }
+
+  function makeDrilledPlateGeometry(w, h, thickness, holeR) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-w / 2, -h / 2);
+    shape.lineTo(w / 2, -h / 2);
+    shape.lineTo(w / 2, h / 2);
+    shape.lineTo(-w / 2, h / 2);
+    shape.closePath();
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, holeR, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1, curveSegments: 28 });
+    geo.translate(0, 0, -thickness / 2);
+    geo.rotateY(Math.PI / 2);
+    return geo;
+  }
+
+  function initMini() {
+    if (miniRenderer) return;
+    miniRenderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, alpha: true });
+    miniRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    miniRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    miniRenderer.toneMappingExposure = 1.05;
+    miniRenderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    miniScene = new THREE.Scene();
+    miniScene.environment = createIndustrialStudioEnv(miniRenderer);
+    miniScene.environmentIntensity = 1.35;
+
+    miniCam = new THREE.PerspectiveCamera(32, 2, 0.1, 100);
+    miniScene.add(new THREE.HemisphereLight(0xf0f6ff, 0x1e293b, 0.7));
+    const kLight = new THREE.DirectionalLight(0xfff7ed, 1.8);
+    kLight.position.set(5, 7, 6);
+    miniScene.add(kLight);
+    const rLight = new THREE.DirectionalLight(0x93c5fd, 1.1);
+    rLight.position.set(-6, 3, -5);
+    miniScene.add(rLight);
+
+    rootGroup = new THREE.Group();
+    miniScene.add(rootGroup);
+  }
+
+  function resize() {
+    if (!miniRenderer || !active) return;
+    const w = Math.max(160, wrapEl.clientWidth);
+    const h = Math.max(110, wrapEl.clientHeight);
+    miniRenderer.setSize(w, h, false);
+    miniCam.aspect = w / h;
+    miniCam.updateProjectionMatrix();
+  }
+
+  function buildAssembly(boltSpec) {
+    while (rootGroup.children.length) {
+      const ch = rootGroup.children[0];
+      rootGroup.remove(ch);
+    }
+    const dMm = boltSpec?.diameterMm || 16;
+    const lMm = boltSpec?.lengthMm || 60;
+    const isAnchor = (dMm >= 20 && lMm >= 90) || (boltSpec?.standard || '').toLowerCase().includes('hilti');
+
+    // Normalize scale so bolt diameter = 0.56 scene units; scale shank length proportionally
+    const d = 0.56;
+    const r = d * 0.5;
+    const shankLen = Math.max(1.5, Math.min(3.1, (lMm / dMm) * d * 0.62));
+    const headR = d * 0.86;
+    const headH = d * 0.64;
+    const nutR = d * 0.86;
+    const nutH = d * 0.78;
+    const washOuter = d * 1.04;
+    const washInner = r * 1.08;
+    const washT = d * 0.16;
+    const plateT = Math.min(shankLen * 0.24, 0.34);
+
+    const matStainless = new THREE.MeshPhysicalMaterial({
+      color: 0xe2e8f0, metalness: 0.88, roughness: 0.22, clearcoat: 0.35, clearcoatRoughness: 0.12
+    });
+    const matWasher = new THREE.MeshPhysicalMaterial({
+      color: 0xcbd5e1, metalness: 0.90, roughness: 0.26, clearcoat: 0.25
+    });
+    const matThread = new THREE.MeshPhysicalMaterial({
+      color: 0x94a3b8, metalness: 0.86, roughness: 0.32
+    });
+    const matPlate1 = new THREE.MeshPhysicalMaterial({
+      color: 0x475569, metalness: 0.55, roughness: 0.42, transparent: true, opacity: 0.52
+    });
+    const matPlate2 = new THREE.MeshPhysicalMaterial({
+      color: 0x334155, metalness: 0.55, roughness: 0.42, transparent: true, opacity: 0.52
+    });
+    const matEdge = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32 });
+
+    // CAD Centerline axis
+    const axisGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-4.2, 0, 0), new THREE.Vector3(4.2, 0, 0)]);
+    const axisLine = new THREE.Line(axisGeo, new THREE.LineDashedMaterial({ color: 0x38bdf8, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.42 }));
+    axisLine.computeLineDistances();
+    rootGroup.add(axisLine);
+
+    // 1. Stationary Clamping Plates (center, around X = 0)
+    const platesGroup = new THREE.Group();
+    const pGeo = makeDrilledPlateGeometry(1.75, 1.75, plateT, r * 1.12);
+    const p1 = new THREE.Mesh(pGeo, matPlate1);
+    p1.position.x = -plateT * 0.51;
+    p1.add(new THREE.LineSegments(new THREE.EdgesGeometry(pGeo, 35), matEdge));
+    const p2 = new THREE.Mesh(pGeo, matPlate2);
+    p2.position.x = plateT * 0.51;
+    p2.add(new THREE.LineSegments(new THREE.EdgesGeometry(pGeo, 35), matEdge));
+    platesGroup.add(p1, p2);
+    rootGroup.add(platesGroup);
+
+    // 2. Hex Bolt (head + shank + machined metric thread grooves)
+    const boltGroup = new THREE.Group();
+    const headGeo = new THREE.CylinderGeometry(headR, headR, headH, 6);
+    headGeo.rotateZ(Math.PI / 2);
+    const headMesh = new THREE.Mesh(headGeo, matStainless);
+    headMesh.position.x = -headH / 2;
+    boltGroup.add(headMesh);
+    // Chamfered hex cap collar
+    const capGeo = new THREE.CylinderGeometry(headR * 0.88, headR * 0.96, headH * 0.14, 24);
+    capGeo.rotateZ(Math.PI / 2);
+    const capMesh = new THREE.Mesh(capGeo, matStainless);
+    capMesh.position.x = -headH - headH * 0.05;
+    boltGroup.add(capMesh);
+    // Cylindrical shank
+    const shankGeo = new THREE.CylinderGeometry(r, r, shankLen, 24);
+    shankGeo.rotateZ(Math.PI / 2);
+    const shankMesh = new THREE.Mesh(shankGeo, matStainless);
+    shankMesh.position.x = shankLen / 2;
+    boltGroup.add(shankMesh);
+    // Crisp metric thread ridges on the nut end
+    const threadStart = shankLen * 0.36;
+    const threadCount = Math.max(8, Math.round((shankLen - threadStart) / 0.085));
+    const tGeo = new THREE.TorusGeometry(r * 1.015, 0.017, 6, 20);
+    tGeo.rotateY(Math.PI / 2);
+    for (let i = 0; i < threadCount; i++) {
+      const ring = new THREE.Mesh(tGeo, matThread);
+      ring.position.x = threadStart + (i + 0.5) * ((shankLen - threadStart - 0.06) / threadCount);
+      boltGroup.add(ring);
+    }
+    rootGroup.add(boltGroup);
+
+    // 3. Front Washer (DIN 125)
+    const wGeo = makeRingGeometry(washOuter, washInner, washT);
+    const washer1 = new THREE.Mesh(wGeo, matWasher);
+    rootGroup.add(washer1);
+
+    // 4. Rear Washer (DIN 125)
+    const washer2 = new THREE.Mesh(wGeo, matWasher);
+    rootGroup.add(washer2);
+
+    // 5. Hex Nut (ISO 4032 with real bore hole)
+    const nutGeo = makeHexNutGeometry(nutR, r * 0.96, nutH);
+    const nutGroup = new THREE.Group();
+    nutGroup.add(new THREE.Mesh(nutGeo, matStainless));
+    rootGroup.add(nutGroup);
+
+    // Assembled reference X positions
+    const basePlateOuter = plateT * 1.02;
+    const baseW1X = -basePlateOuter - washT * 0.55;
+    const baseW2X = basePlateOuter + washT * 0.55;
+    const baseBoltX = baseW1X - washT * 0.55;
+    const baseNutX = baseW2X + washT * 0.55 + nutH * 0.52;
+
+    legendEl.textContent = isAnchor
+      ? `M${dMm}×${lMm} Ankraj · Pul · Somun`
+      : `M${dMm}×${lMm} Cıvata · 2 Pul · Somun`;
+
+    parts = {
+      bolt: boltGroup, washer1, washer2, nut: nutGroup,
+      base: { boltX: baseBoltX, w1X: baseW1X, w2X: baseW2X, nutX: baseNutX },
+      explode: { boltX: baseBoltX - 1.55, w1X: baseW1X - 0.72, w2X: baseW2X + 0.75, nutX: baseNutX + 1.85 }
+    };
+    animT = 0;
+    paused = false;
+    playEl.textContent = '⏸';
+  }
+
+  function show(boltSpec) {
+    initMini();
+    active = true;
+    wrapEl.classList.add('visible');
+    buildAssembly(boltSpec);
+    resize();
+  }
+
+  function hide() {
+    active = false;
+    wrapEl.classList.remove('visible');
+  }
+
+  wrapEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    paused = !paused;
+    playEl.textContent = paused ? '▶' : '⏸';
+  });
+
+  function easeInOut(x) { return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
+
+  function update(dt) {
+    if (!active || !parts || !miniRenderer) return;
+    if (!paused) animT = (animT + dt / 6.4) % 1.0;
+
+    const t = animT;
+    let nutP = 0, washP = 0, boltP = 0, nutSpin = 0;
+
+    if (t < 0.10) {
+      phaseEl.textContent = 'Montajlı (Sıkılı)';
+    } else if (t < 0.30) {
+      const u = easeInOut((t - 0.10) / 0.20);
+      nutP = u;
+      nutSpin = u * Math.PI * 4; // 720 deg unscrewing
+      phaseEl.textContent = 'Somun sökülüyor...';
+    } else if (t < 0.46) {
+      const u = easeInOut((t - 0.30) / 0.16);
+      nutP = 1; nutSpin = Math.PI * 4;
+      washP = u; boltP = u;
+      phaseEl.textContent = 'Pullar ve cıvata ayrılıyor...';
+    } else if (t < 0.58) {
+      nutP = 1; washP = 1; boltP = 1; nutSpin = Math.PI * 4;
+      phaseEl.textContent = 'Patlatılmış Görünüm (5 Parça)';
+    } else if (t < 0.74) {
+      const u = 1 - easeInOut((t - 0.58) / 0.16);
+      nutP = 1; nutSpin = Math.PI * 4;
+      washP = u; boltP = u;
+      phaseEl.textContent = 'Cıvata ve pullar oturuyor...';
+    } else if (t < 0.92) {
+      const u = 1 - easeInOut((t - 0.74) / 0.18);
+      nutP = u;
+      nutSpin = u * Math.PI * 4; // 720 deg tightening back
+      phaseEl.textContent = 'Somun sıkılıyor...';
+    } else {
+      phaseEl.textContent = 'Montaj Tamamlandı ✓';
+    }
+
+    const { base, explode } = parts;
+    parts.bolt.position.x = THREE.MathUtils.lerp(base.boltX, explode.boltX, boltP);
+    parts.washer1.position.x = THREE.MathUtils.lerp(base.w1X, explode.w1X, washP);
+    parts.washer2.position.x = THREE.MathUtils.lerp(base.w2X, explode.w2X, washP);
+    parts.nut.position.x = THREE.MathUtils.lerp(base.nutX, explode.nutX, nutP);
+    parts.nut.rotation.x = nutSpin;
+
+    // Gentle mechanical CAD turntable sway
+    const sway = Math.sin(performance.now() * 0.0007) * 0.24;
+    miniCam.position.set(Math.sin(sway) * 5.8, 1.85, Math.cos(sway) * 5.8);
+    miniCam.lookAt(0.15, 0, 0);
+    miniRenderer.render(miniScene, miniCam);
+  }
+
+  return { show, hide, update, resize };
+})();
+
 function clearSelection() {
   if (selectedObj) {
     const rec = partRecords.get(selectedObj);
@@ -1188,6 +1511,7 @@ function clearSelection() {
   selectedObj = null;
   floatMoveActive = false;
   floatUi.classList.remove('visible');
+  BoltCadPreview.hide();
   document.getElementById('inspector').classList.remove('open');
 }
 
@@ -1219,6 +1543,7 @@ function renderInspector(rec) {
   const gridEl = document.getElementById('insp-grid');
   badge.className = 'insp-badge';
   if (!m) {
+    BoltCadPreview.hide();
     badge.textContent = 'PARÇA'; title.textContent = rec.name; role.textContent = 'Çelik Eleman'; gridEl.innerHTML = '';
   } else if (m.kind === 'bolt') {
     badge.classList.add('bolt'); badge.textContent = '🔩 CIVATA BAĞLANTISI'; title.textContent = m.mark; role.textContent = m.role;
@@ -1230,7 +1555,10 @@ function renderInspector(rec) {
       <div class="kv full"><div class="kv-k">Standart / Tip</div><div class="kv-v">${b.standard}</div></div>
       <div class="kv full"><div class="kv-k">Kaplama / Malzeme</div><div class="kv-v">${b.coating}</div></div>
       <div class="kv full" id="kv-disp" style="display:none"><div class="kv-k">Sürükleme Mesafesi</div><div class="kv-v" id="kv-disp-val">0 mm</div></div>`;
+    document.getElementById('inspector').classList.add('open');
+    BoltCadPreview.show(b);
   } else {
+    BoltCadPreview.hide();
     if (m.kind === 'roof_plate') badge.classList.add('roof');
     badge.textContent = m.kind === 'roof_plate' ? '🔴 TAVAN KAYNAK PLAKASI' : `KAYNAKLI ASSEMBLY · ADIM ${m.phase}`;
     title.textContent = m.mark; role.textContent = m.role;
@@ -1557,18 +1885,12 @@ document.querySelectorAll('[data-view]').forEach(btn => {
 
 function setFilter(f) {
   currentFilter = f;
-  const tog = document.getElementById('toggle-bolts-only');
-  if (tog) tog.classList.toggle('on', f === 'bolts');
   for (const [obj, rec] of partRecords.entries()) {
-    const isBolt = rec.meta?.kind === 'bolt', isRoof = rec.meta?.kind === 'roof_plate';
-    if (f === 'all') { obj.material.transparent = rec.origTransparent; obj.material.opacity = rec.origOpacity; obj.material.depthWrite = !rec.origTransparent; }
-    else if (f === 'bolts') {
-      if (isBolt || isRoof) { obj.material.transparent = false; obj.material.opacity = 1.0; obj.material.depthWrite = true; }
-      else { obj.material.transparent = true; obj.material.opacity = 0.14; obj.material.depthWrite = false; }
-    }
+    obj.material.transparent = rec.origTransparent;
+    obj.material.opacity = rec.origOpacity;
+    obj.material.depthWrite = !rec.origTransparent;
   }
 }
-document.getElementById('toggle-bolts-only').onclick = () => setFilter(currentFilter === 'bolts' ? 'all' : 'bolts');
 
 const searchBox = document.getElementById('search-box');
 const searchResults = document.getElementById('search-results');
@@ -1746,6 +2068,7 @@ function animate(now) {
   }
   orbit.update();
   updateFloatUiScreenPos();
+  BoltCadPreview.update(dt);
   renderer.render(scene, camera);
 }
 function onViewportResize() {
@@ -1753,6 +2076,7 @@ function onViewportResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  BoltCadPreview.resize();
 }
 window.addEventListener('resize', onViewportResize);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportResize);
