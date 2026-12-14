@@ -135,30 +135,63 @@
   .pill-btn.amber.active { background: var(--amber-soft); border-color: var(--amber); color: #fef3c7; }
 
   .drawer {
-    position: fixed; top: 68px; right: 12px; z-index: 20;
-    width: 300px; max-height: calc(100vh - 84px); overflow-y: auto;
+    position: fixed; top: 64px; right: 12px; z-index: 20;
+    width: 276px; max-height: calc(100dvh - 80px); overflow-y: auto;
     background: var(--panel); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--border); border-radius: 16px;
-    padding: 14px; box-shadow: 0 14px 40px rgba(0,0,0,0.45);
+    padding: 12px; box-shadow: 0 14px 40px rgba(0,0,0,0.45);
     transition: transform 0.22s ease, opacity 0.22s ease;
   }
-  .drawer.collapsed { transform: translateX(340px); opacity: 0; pointer-events: none; }
-  .sec-title {
-    font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--muted); margin: 12px 0 7px;
+  .drawer.collapsed { transform: translateX(320px); opacity: 0; pointer-events: none; }
+  .tab-bar {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    background: rgba(0,0,0,0.28); padding: 4px; border-radius: 11px; margin-bottom: 12px;
   }
-  .sec-title:first-child { margin-top: 0; }
+  .tab-btn {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    border-radius: 8px; padding: 7px 4px; font-size: 11.5px; font-weight: 700;
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .tab-btn.active { background: rgba(255,255,255,0.12); color: #ffffff; }
+  .tab-pane { display: none; flex-direction: column; gap: 10px; }
+  .tab-pane.active { display: flex; }
+  .sec-title {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--muted); margin: 2px 0 4px;
+  }
+  .btn-stack { display: flex; flex-direction: column; gap: 7px; }
   .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .btn-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .btn-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
   .ctrl-btn {
     appearance: none; border: 1px solid var(--border); background: rgba(255,255,255,0.04);
-    color: var(--text); border-radius: 10px; padding: 8px 6px;
-    font-size: 11.8px; font-weight: 600; cursor: pointer; text-align: center;
+    color: var(--text); border-radius: 10px; padding: 9px 10px;
+    font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
     transition: all 0.15s ease;
   }
   .ctrl-btn:hover { background: rgba(255,255,255,0.10); }
   .ctrl-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #e0f2fe; }
+  .ctrl-btn.primary { background: rgba(16, 185, 129, 0.18); border-color: rgba(52, 211, 153, 0.5); color: #d1fae5; }
+  .ctrl-btn.primary:hover { background: rgba(16, 185, 129, 0.28); }
   .ctrl-btn.amber.active { background: var(--amber-soft); border-color: var(--amber); color: #fef3c7; }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.035);
+    border: 1px solid var(--border); font-size: 12.2px; font-weight: 600; cursor: pointer;
+    user-select: none;
+  }
+  .toggle-row:hover { background: rgba(255,255,255,0.07); }
+  .toggle-pill {
+    width: 34px; height: 19px; border-radius: 999px; background: rgba(255,255,255,0.18);
+    position: relative; transition: background 0.16s ease; flex-shrink: 0;
+  }
+  .toggle-pill::after {
+    content: ''; position: absolute; top: 2.5px; left: 2.5px; width: 14px; height: 14px;
+    border-radius: 50%; background: #ffffff; transition: transform 0.16s ease;
+  }
+  .toggle-row.on .toggle-pill { background: var(--accent); }
+  .toggle-row.on .toggle-pill::after { transform: translateX(15px); }
+  .brand-card { cursor: pointer; }
+  .brand-card:hover { border-color: rgba(255,255,255,0.24); }
 
   .slider-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
   .slider-row input[type=range] { flex: 1; accent-color: var(--accent); height: 6px; cursor: pointer; }
@@ -317,17 +350,16 @@
 </div>
 
 <div class="topbar">
-  <div class="brand-card">
+  <div class="brand-card" id="btn-proj-modal" title="Proje değiştir">
     <div class="brand-dot"></div>
     <div style="min-width:0">
-      <div class="brand-title" id="proj-title">AquaCity Poprad — 3D Çelik</div>
-      <div class="brand-sub" id="proj-sub">RAL 9001 · Kaynaklı Assembly & Tıklanabilir Cıvata</div>
+      <div class="brand-title" id="proj-title">AquaCity Poprad ▾</div>
+      <div class="brand-sub" id="proj-sub">3D Çelik & Kaydırak</div>
     </div>
   </div>
   <div class="top-actions">
     <button class="pill-btn" id="btn-fullscreen" title="Tam Ekran">⛶ <span class="btn-lbl">Tam Ekran</span></button>
-    <button class="pill-btn" id="btn-proj-modal" title="Proje listesi">📁 <span class="btn-lbl">Projeler</span></button>
-    <button class="pill-btn active" id="btn-drawer-toggle" title="Araçlar">⚙️ <span class="btn-lbl">Araçlar</span></button>
+    <button class="pill-btn" id="btn-drawer-toggle" title="Menü">☰ <span class="btn-lbl">Menü</span></button>
   </div>
 </div>
 
@@ -350,57 +382,63 @@
   <button class="float-mount-btn" id="float-mount-btn">↺ Monte Et</button>
 </div>
 
-<div class="drawer" id="drawer">
-  <div class="sec-title">Gezinme Modu</div>
-  <div class="btn-grid">
-    <button class="ctrl-btn active" id="mode-orbit">🔄 Orbit</button>
-    <button class="ctrl-btn" id="mode-walk">🚶 Yürü</button>
+<div class="drawer collapsed" id="drawer">
+  <div class="tab-bar">
+    <button class="tab-btn active" data-tab="montaj">Montaj</button>
+    <button class="tab-btn" data-tab="katman">Katman</button>
+    <button class="tab-btn" data-tab="ara">Ara & Açı</button>
   </div>
 
-  <div class="sec-title">Çelik Kaplama / Doku</div>
-  <div class="btn-grid-3">
-    <button class="ctrl-btn active" data-finish="ral9001">RAL 9001</button>
-    <button class="ctrl-btn" data-finish="galv">Galvaniz</button>
-    <button class="ctrl-btn" data-finish="raw">Ham Çelik</button>
+  <!-- TAB 1: MONTAJ -->
+  <div class="tab-pane active" data-pane="montaj">
+    <div class="btn-stack">
+      <button class="ctrl-btn primary" id="btn-play-slide">▶ Kaydırak Montajını Oynat</button>
+      <button class="ctrl-btn" id="btn-play-seq">▶ Çelik Montajını Oynat</button>
+    </div>
+    <div>
+      <div class="sec-title">Parçaları Patlat</div>
+      <div class="slider-row">
+        <input type="range" id="explode-slider" min="0" max="100" value="0" />
+        <span class="slider-val" id="explode-val">0%</span>
+      </div>
+    </div>
+    <button class="ctrl-btn" id="btn-reset-all">↺ Her Şeyi Yerine Oturt</button>
   </div>
 
-  <div class="sec-title">Hızlı Kamera Açıları</div>
-  <div class="btn-grid">
-    <button class="ctrl-btn" data-view="overview">Genel 3D</button>
-    <button class="ctrl-btn" data-view="floor">Zemin Gözü</button>
-    <button class="ctrl-btn" data-view="platform">Platform Üstü</button>
-    <button class="ctrl-btn" data-view="roof">Tavan Kaynakları</button>
-    <button class="ctrl-btn" data-view="bolts" style="grid-column:1/-1">🔩 Cıvata Bağlantısı Yakın Plan</button>
+  <!-- TAB 2: KATMANLAR & KAPLAMA -->
+  <div class="tab-pane" data-pane="katman">
+    <div class="btn-stack">
+      <div class="toggle-row on" data-layer="slide"><span>Kaydırak Gövdesi</span><span class="toggle-pill"></span></div>
+      <div class="toggle-row on" data-layer="env_pool"><span>Havuz & Zemin</span><span class="toggle-pill"></span></div>
+      <div class="toggle-row on" data-layer="env_roof"><span>Çatı Kirişleri</span><span class="toggle-pill"></span></div>
+      <div class="toggle-row" id="toggle-bolts-only"><span>Cıvataları Öne Çıkar</span><span class="toggle-pill"></span></div>
+    </div>
+    <div>
+      <div class="sec-title">Çelik Kaplama</div>
+      <div class="btn-grid-3">
+        <button class="ctrl-btn active" data-finish="ral9001">RAL 9001</button>
+        <button class="ctrl-btn" data-finish="galv">Galvaniz</button>
+        <button class="ctrl-btn" data-finish="raw">Ham</button>
+      </div>
+    </div>
   </div>
 
-  <div class="sec-title">Patlatma & Montaj Sırası</div>
-  <div class="slider-row">
-    <input type="range" id="explode-slider" min="0" max="100" value="0" />
-    <span class="slider-val" id="explode-val">0%</span>
+  <!-- TAB 3: ARA & KAMERA -->
+  <div class="tab-pane" data-pane="ara">
+    <div>
+      <input type="text" class="search-input" id="search-box" placeholder="Marka veya cıvata ara (P1, M16...)" />
+      <div class="search-results" id="search-results"></div>
+    </div>
+    <div>
+      <div class="sec-title">Hızlı Bakış</div>
+      <div class="btn-grid-3">
+        <button class="ctrl-btn" data-view="overview">Genel</button>
+        <button class="ctrl-btn" data-view="platform">Platform</button>
+        <button class="ctrl-btn" data-view="bolts">Cıvata</button>
+      </div>
+    </div>
+    <div class="toggle-row" id="toggle-walk"><span>Yürüyüş Modu (WASD)</span><span class="toggle-pill"></span></div>
   </div>
-  <div class="btn-grid">
-    <button class="ctrl-btn" id="btn-play-seq">▶ Çelik Montaj</button>
-    <button class="ctrl-btn" id="btn-reset-all">↺ Tümünü Oturt</button>
-    <button class="ctrl-btn active" id="btn-play-slide" style="grid-column:1/-1">🎢 Kaydırak + Silikon Montajı Oynat</button>
-  </div>
-
-  <div class="sec-title">Sahne Katmanları (DWG)</div>
-  <div class="btn-grid-3">
-    <button class="ctrl-btn active" data-layer="slide">🎢 Kaydırak</button>
-    <button class="ctrl-btn active" data-layer="env_pool">🏊 Havuz</button>
-    <button class="ctrl-btn active" data-layer="env_roof">🏗 Çatı</button>
-  </div>
-
-  <div class="sec-title">Görünüm Filtresi</div>
-  <div class="btn-grid-3">
-    <button class="ctrl-btn active" data-filter="all">Tümü</button>
-    <button class="ctrl-btn" data-filter="bolts">🔩 Cıvata</button>
-    <button class="ctrl-btn" data-filter="xray">Şeffaf</button>
-  </div>
-
-  <div class="sec-title">Marka / Cıvata Ara</div>
-  <input type="text" class="search-input" id="search-box" placeholder="Örn: P1, SP1, PB4, M16, M20, 1126..." />
-  <div class="search-results" id="search-results"></div>
 </div>
 
 <div class="inspector" id="inspector">
@@ -832,19 +870,41 @@ const MAT_ENV_ROOF = new THREE.MeshStandardMaterial({
   side: THREE.DoubleSide
 });
 
+// Realistic glossy white marine/sanitary silicone sealant bead (no artificial neon glow)
 const MAT_SILICONE_BEAD = new THREE.MeshPhysicalMaterial({
-  color: new THREE.Color(0xf0fbff),
-  emissive: new THREE.Color(0x38bdf8),
-  emissiveIntensity: 0.45,
-  metalness: 0.05,
-  roughness: 0.08,
+  color: new THREE.Color(0xf6f8fa),
+  metalness: 0.0,
+  roughness: 0.09,
   clearcoat: 1.0,
-  clearcoatRoughness: 0.05,
-  transparent: true,
-  opacity: 0.92
+  clearcoatRoughness: 0.04,
+  transmission: 0.14,
+  thickness: 0.02,
+  envMapIntensity: 1.25
 });
 
-const MAT_SILICONE_NOZZLE = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+const MAT_CARTRIDGE_BODY = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.15, roughness: 0.35 });
+const MAT_CARTRIDGE_BAND = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.1, roughness: 0.4 });
+const MAT_NOZZLE_TIP = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.05, roughness: 0.25 });
+
+function buildSiliconeApplicator() {
+  const g = new THREE.Group();
+  // Tapered translucent-white silicone nozzle cone pointing right at the flange seam (0,0,0)
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.11, 14), MAT_NOZZLE_TIP);
+  tip.position.y = 0.055;
+  tip.rotation.x = Math.PI; // apex at origin (contact point on flange)
+  g.add(tip);
+  // Cartridge tube behind the nozzle
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.22, 16), MAT_CARTRIDGE_BODY);
+  body.position.y = 0.21;
+  g.add(body);
+  // Subtle blue label band on cartridge
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0268, 0.0268, 0.06, 16), MAT_CARTRIDGE_BAND);
+  band.position.y = 0.20;
+  g.add(band);
+  // Tilt the cartridge naturally outward (~42 deg) like a technician applying silicone around a flange
+  g.rotation.z = -0.72;
+  return g;
+}
 
 const EDGE_LINE_MAT = new THREE.LineBasicMaterial({ color: 0x1a222d, transparent: true, opacity: 0.24 });
 const BOLT_EDGE_MAT = new THREE.LineBasicMaterial({ color: 0x5d6876, transparent: true, opacity: 0.22 });
@@ -993,17 +1053,19 @@ async function loadProject(proj) {
       grp.position.copy(jPos);
       grp.quaternion.setFromUnitVectors(up, jAxis);
       const rad = j.radius || 0.48;
-      // Full torus ring + animated partial arc mesh for live silicone bead extrusion
-      const fullGeo = new THREE.TorusGeometry(rad, 0.024, 12, 48);
+      // Thin realistic glossy white silicone bead along the flange perimeter
+      const fullGeo = new THREE.TorusGeometry(rad, 0.009, 10, 56);
       const ringMesh = new THREE.Mesh(fullGeo, MAT_SILICONE_BEAD.clone());
       ringMesh.visible = false;
       grp.add(ringMesh);
-      // Glowing applicator nozzle sphere that traces 0..360 deg around the flange
-      const nozzle = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 14), MAT_SILICONE_NOZZLE);
-      nozzle.visible = false;
-      grp.add(nozzle);
+      // Realistic 3D angled silicone cartridge + tapered applicator nozzle
+      const nozzlePivot = new THREE.Group();
+      const applicator = buildSiliconeApplicator();
+      nozzlePivot.add(applicator);
+      nozzlePivot.visible = false;
+      grp.add(nozzlePivot);
       scene.add(grp);
-      siliconeRings.push({ group: grp, mesh: ringMesh, nozzle, rad, joint: j, lastArcSteps: -1 });
+      siliconeRings.push({ group: grp, mesh: ringMesh, nozzle: nozzlePivot, rad, joint: j, lastArcSteps: -1 });
     }
   }
 
@@ -1021,11 +1083,9 @@ async function loadProject(proj) {
   camera.position.set(center.x + size.x * 1.05, center.y + size.y * 0.55, center.z + size.z * 1.15);
   orbit.update();
   window.__BOUNDS = { box, center, size };
-  if (window.innerWidth <= 720) {
-    document.getElementById('drawer').classList.add('collapsed');
-    document.getElementById('btn-drawer-toggle').classList.remove('active');
-  }
+  document.getElementById('proj-title').textContent = `${projectMeta.project.title} ▾`;
   loaderEl.classList.add('hide');
+  window.__WALKABLE_READY__ = true;
 }
 
 // ---------- Material Finish Switcher ----------
@@ -1305,21 +1365,21 @@ function applyPositions() {
 
 document.getElementById('explode-slider').addEventListener('input', (e) => {
   playingSeq = false;
-  document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat';
+  document.getElementById('btn-play-seq').textContent = '▶ Çelik Montajını Oynat';
   explodeAmount = Number(e.target.value) / 100;
   document.getElementById('explode-val').textContent = `${e.target.value}%`;
   applyPositions();
 });
 document.getElementById('btn-play-seq').addEventListener('click', () => {
   playingSlideSeq = false;
-  document.getElementById('btn-play-slide').textContent = '🎢 Kaydırak + Silikon Montajı Oynat';
+  document.getElementById('btn-play-slide').textContent = '▶ Kaydırak Montajını Oynat';
   document.getElementById('seq-banner').classList.remove('visible');
   playingSeq = !playingSeq;
   if (playingSeq) { seqProgress = 0; document.getElementById('btn-play-seq').textContent = '⏸ Duraklat'; }
-  else { document.getElementById('btn-play-seq').textContent = '▶ Çelik Montaj'; }
+  else { document.getElementById('btn-play-seq').textContent = '▶ Çelik Montajını Oynat'; }
 });
 
-function setSiliconeArc(sr, frac) {
+function setSiliconeArc(sr, frac, compressed = false) {
   if (frac <= 0.01) {
     sr.mesh.visible = false;
     sr.nozzle.visible = false;
@@ -1327,16 +1387,20 @@ function setSiliconeArc(sr, frac) {
   }
   sr.mesh.visible = true;
   const clamped = Math.min(1, frac);
-  const steps = Math.max(3, Math.round(clamped * 36));
-  if (steps !== sr.lastArcSteps) {
-    sr.lastArcSteps = steps;
+  const steps = Math.max(4, Math.round(clamped * 48));
+  const beadR = compressed ? 0.0065 : 0.0095;
+  const stateKey = steps * 2 + (compressed ? 1 : 0);
+  if (stateKey !== sr.lastArcSteps) {
+    sr.lastArcSteps = stateKey;
     sr.mesh.geometry.dispose();
-    sr.mesh.geometry = new THREE.TorusGeometry(sr.rad, 0.024, 10, steps, Math.PI * 2 * clamped);
+    sr.mesh.geometry = new THREE.TorusGeometry(sr.rad, beadR, 10, steps, Math.PI * 2 * clamped);
   }
   if (clamped < 0.99) {
     sr.nozzle.visible = true;
     const ang = Math.PI * 2 * clamped;
     sr.nozzle.position.set(Math.cos(ang) * sr.rad, Math.sin(ang) * sr.rad, 0);
+    // Aim cartridge radially outward & trailing slightly behind the extrusion direction
+    sr.nozzle.rotation.set(0, 0, ang - Math.PI / 2);
   } else {
     sr.nozzle.visible = false;
   }
@@ -1344,14 +1408,14 @@ function setSiliconeArc(sr, frac) {
 
 document.getElementById('btn-play-slide').addEventListener('click', () => {
   playingSeq = false;
-  document.getElementById('btn-play-seq').textContent = '▶ Çelik Montaj';
+  document.getElementById('btn-play-seq').textContent = '▶ Çelik Montajını Oynat';
   playingSlideSeq = !playingSlideSeq;
   const banner = document.getElementById('seq-banner');
   if (playingSlideSeq) {
     slideSeqTime = 0;
-    // Ensure slides layer is ON and steel is assembled
     layerState.slide = true;
-    document.querySelector('[data-layer="slide"]').classList.add('active');
+    const slideTog = document.querySelector('[data-layer="slide"]');
+    if (slideTog) slideTog.classList.add('on');
     explodeAmount = 0; document.getElementById('explode-slider').value = 0; document.getElementById('explode-val').textContent = '0%';
     for (const [obj, rec] of partRecords.entries()) {
       const k = rec.meta?.kind;
@@ -1364,14 +1428,14 @@ document.getElementById('btn-play-slide').addEventListener('click', () => {
     document.getElementById('btn-play-slide').textContent = '⏸ Kaydırak Montajını Duraklat';
     banner.classList.add('visible');
   } else {
-    document.getElementById('btn-play-slide').textContent = '🎢 Kaydırak + Silikon Montajı Oynat';
+    document.getElementById('btn-play-slide').textContent = '▶ Kaydırak Montajını Oynat';
     banner.classList.remove('visible');
   }
 });
 
 document.getElementById('btn-reset-all').addEventListener('click', () => {
-  playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Çelik Montaj';
-  playingSlideSeq = false; document.getElementById('btn-play-slide').textContent = '🎢 Kaydırak + Silikon Montajı Oynat';
+  playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Çelik Montajını Oynat';
+  playingSlideSeq = false; document.getElementById('btn-play-slide').textContent = '▶ Kaydırak Montajını Oynat';
   document.getElementById('seq-banner').classList.remove('visible');
   explodeAmount = 0; document.getElementById('explode-slider').value = 0; document.getElementById('explode-val').textContent = '0%';
   mountAnims.clear();
@@ -1388,12 +1452,21 @@ document.getElementById('btn-reset-all').addEventListener('click', () => {
   if (selectedObj) { updateDisplacementDisplay(partRecords.get(selectedObj)); syncFloatUiVisibility(); }
 });
 
-// Layer visibility toggles (Slide, Pool, Roof)
-document.querySelectorAll('[data-layer]').forEach(btn => {
+// Clean Menu Tabs
+document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.onclick = () => {
-    const lk = btn.dataset.layer;
+    const t = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === t));
+  };
+});
+
+// Layer visibility toggles (Slide, Pool, Roof)
+document.querySelectorAll('[data-layer]').forEach(row => {
+  row.onclick = () => {
+    const lk = row.dataset.layer;
     layerState[lk] = !layerState[lk];
-    btn.classList.toggle('active', layerState[lk]);
+    row.classList.toggle('on', layerState[lk]);
     for (const [obj, rec] of partRecords.entries()) {
       if (rec.meta?.kind === lk) obj.visible = layerState[lk];
     }
@@ -1405,18 +1478,16 @@ document.querySelectorAll('[data-layer]').forEach(btn => {
 
 function setMode(mode) {
   currentMode = mode;
-  document.getElementById('mode-orbit').classList.toggle('active', mode === 'orbit');
-  document.getElementById('mode-walk').classList.toggle('active', mode === 'walk');
+  document.getElementById('toggle-walk').classList.toggle('on', mode === 'walk');
   document.getElementById('walk-pad').classList.toggle('visible', mode === 'walk');
   orbit.enabled = true;
   if (mode === 'walk') {
     document.getElementById('hint-bar').textContent = 'Yürüyüş modu: W A S D veya sol alt kol ile yürü, Q/E ile yüksel/in';
   } else {
-    document.getElementById('hint-bar').textContent = 'Parçaya tıkla: özellikler · Çift tıkla: sürükleyip ayır · Ayrılan parçaya tıkla: Monte Et';
+    document.getElementById('hint-bar').textContent = 'Tıkla: özellik · Çift tıkla: ayır · Ayrılan parçaya tıkla: Monte Et';
   }
 }
-document.getElementById('mode-orbit').onclick = () => setMode('orbit');
-document.getElementById('mode-walk').onclick = () => setMode('walk');
+document.getElementById('toggle-walk').onclick = () => setMode(currentMode === 'walk' ? 'orbit' : 'walk');
 document.getElementById('insp-close').onclick = clearSelection;
 document.getElementById('insp-move').onclick = () => {
   if (selectedObj) { floatMoveActive = true; syncFloatUiVisibility(); }
@@ -1486,20 +1557,18 @@ document.querySelectorAll('[data-view]').forEach(btn => {
 
 function setFilter(f) {
   currentFilter = f;
-  document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b.dataset.filter === f));
+  const tog = document.getElementById('toggle-bolts-only');
+  if (tog) tog.classList.toggle('on', f === 'bolts');
   for (const [obj, rec] of partRecords.entries()) {
     const isBolt = rec.meta?.kind === 'bolt', isRoof = rec.meta?.kind === 'roof_plate';
     if (f === 'all') { obj.material.transparent = rec.origTransparent; obj.material.opacity = rec.origOpacity; obj.material.depthWrite = !rec.origTransparent; }
     else if (f === 'bolts') {
       if (isBolt || isRoof) { obj.material.transparent = false; obj.material.opacity = 1.0; obj.material.depthWrite = true; }
       else { obj.material.transparent = true; obj.material.opacity = 0.14; obj.material.depthWrite = false; }
-    } else if (f === 'xray') {
-      if (isBolt) { obj.material.transparent = false; obj.material.opacity = 1.0; obj.material.depthWrite = true; }
-      else { obj.material.transparent = true; obj.material.opacity = 0.30; obj.material.depthWrite = false; }
     }
   }
 }
-document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => setFilter(b.dataset.filter));
+document.getElementById('toggle-bolts-only').onclick = () => setFilter(currentFilter === 'bolts' ? 'all' : 'bolts');
 
 const searchBox = document.getElementById('search-box');
 const searchResults = document.getElementById('search-results');
@@ -1571,7 +1640,7 @@ function animate(now) {
   }
   if (playingSeq) {
     seqProgress += dt * 0.55;
-    if (seqProgress >= 6.8) { seqProgress = 6.8; playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Montajı Oynat'; }
+    if (seqProgress >= 6.8) { seqProgress = 6.8; playingSeq = false; document.getElementById('btn-play-seq').textContent = '▶ Çelik Montajını Oynat'; }
     for (const [obj, rec] of partRecords.entries()) {
       const ph = rec.meta?.phase ?? 4;
       if (ph === 0) { obj.visible = true; continue; }
@@ -1583,8 +1652,10 @@ function animate(now) {
     }
   }
   if (playingSlideSeq && slideList.length > 0) {
-    // Each slide segment takes 1.35s: 0.75s drop-in + 0.60s 360-deg silicone sealant bead at flange!
-    const segDur = 1.35;
+    // Realistic sequence per segment (1.45s):
+    // 1) For i > 0: 0..0.72s silicone cartridge applies glossy white bead onto the open flange lip
+    // 2) 0.72..1.45s next slide segment glides smoothly into the wet silicone flange & compresses the seal
+    const segDur = 1.45;
     slideSeqTime += dt;
     const totalDur = slideList.length * segDur;
     const bannerText = document.getElementById('seq-banner-text');
@@ -1593,44 +1664,53 @@ function animate(now) {
     for (let i = 0; i < slideList.length; i++) {
       const { obj, rec } = slideList[i];
       const tLocal = slideSeqTime - i * segDur;
-      if (tLocal <= 0) {
-        obj.visible = false;
-      } else {
-        obj.visible = true;
-        const dropP = Math.min(1, tLocal / 0.72);
-        const ease = 1 - Math.pow(1 - dropP, 3);
-        // Smooth top-down glide into flange position
-        rec.currentExplodeOffset.set(rec.explodeVec.x * 0.4, 1.35, rec.explodeVec.z * 0.4).multiplyScalar(1 - ease);
-        obj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
-      }
-      // Silicone sealant bead between segment i-1 and segment i
-      if (i > 0 && siliconeRings[i - 1]) {
-        const silT = tLocal - 0.72;
-        if (silT <= 0) {
-          setSiliconeArc(siliconeRings[i - 1], 0);
+      if (i === 0) {
+        if (tLocal <= 0) {
+          obj.visible = false;
         } else {
-          const silP = Math.min(1, silT / 0.58);
-          setSiliconeArc(siliconeRings[i - 1], silP);
+          obj.visible = true;
+          const dropP = Math.min(1, tLocal / 0.85);
+          const ease = 1 - Math.pow(1 - dropP, 3);
+          rec.currentExplodeOffset.set(rec.explodeVec.x * 0.35, 1.15, rec.explodeVec.z * 0.35).multiplyScalar(1 - ease);
+          obj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
+        }
+      } else {
+        const sr = siliconeRings[i - 1];
+        if (tLocal <= 0) {
+          obj.visible = false;
+          if (sr) setSiliconeArc(sr, 0, false);
+        } else if (tLocal < 0.72) {
+          // Step A: Silicone bead applied onto open flange before next segment arrives
+          obj.visible = false;
+          if (sr) setSiliconeArc(sr, tLocal / 0.72, false);
+        } else {
+          // Step B: Next segment glides smoothly onto the freshly siliconed flange
+          obj.visible = true;
+          const dropP = Math.min(1, (tLocal - 0.72) / 0.68);
+          const ease = 1 - Math.pow(1 - dropP, 3);
+          rec.currentExplodeOffset.set(rec.explodeVec.x * 0.35, 1.15, rec.explodeVec.z * 0.35).multiplyScalar(1 - ease);
+          obj.position.copy(rec.basePos).add(rec.currentExplodeOffset).add(rec.userOffset);
+          if (sr) setSiliconeArc(sr, 1, dropP > 0.88);
         }
       }
     }
 
     const activeIdx = Math.min(slideList.length - 1, Math.floor(slideSeqTime / segDur));
     const inSegT = slideSeqTime - activeIdx * segDur;
-    if (inSegT > 0.72 && activeIdx > 0) {
+    if (activeIdx > 0 && inSegT < 0.72) {
       seqDot.classList.add('silicone');
-      bannerText.textContent = `Parça ${activeIdx + 1}/${slideList.length} · Flanş Derzine Silikon Uygulanıyor...`;
+      bannerText.textContent = `Flanş #${activeIdx} · Beyaz Silikon Çekiliyor...`;
     } else {
       seqDot.classList.remove('silicone');
-      bannerText.textContent = `Yukarıdan Aşağı Montaj: Kaydırak Parçası #${String(activeIdx + 1).padStart(2, '0')} / ${slideList.length}`;
+      bannerText.textContent = `Kaydırak Parçası #${String(activeIdx + 1).padStart(2, '0')} / ${slideList.length} Oturtuluyor`;
     }
 
     if (slideSeqTime >= totalDur + 0.4) {
       playingSlideSeq = false;
-      document.getElementById('btn-play-slide').textContent = '🎢 Kaydırak + Silikon Montajı Tekrar Oynat';
+      document.getElementById('btn-play-slide').textContent = '▶ Kaydırak Montajını Tekrar Oynat';
       seqDot.classList.remove('silicone');
-      bannerText.textContent = `Tamamlandı: ${slideList.length} Kaydırak Parçası + ${siliconeRings.length} Silikon Derz`;
-      setTimeout(() => { if (!playingSlideSeq) document.getElementById('seq-banner').classList.remove('visible'); }, 2600);
+      bannerText.textContent = `Tamamlandı · ${slideList.length} Parça & ${siliconeRings.length} Silikon Derz`;
+      setTimeout(() => { if (!playingSlideSeq) document.getElementById('seq-banner').classList.remove('visible'); }, 2400);
     }
   }
   if (currentMode === 'walk') {
