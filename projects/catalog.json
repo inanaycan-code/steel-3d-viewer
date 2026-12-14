@@ -1,13 +1,19 @@
 {
   "defaultProject": "2026-130-aquacity-poprad",
+  "baseUrl": "https://inanaycan-code.github.io/steel-3d-viewer/",
   "projects": [
     {
       "id": "2026-130-aquacity-poprad",
       "year": 2026,
       "code": "2026-130-3",
       "name": "AquaCity Poprad — Çelik Platform & Askı",
+      "location": "Poprad, Slovakia",
+      "keywords": ["poprad", "aquacity", "2026-130", "130-3"],
       "category": "Su Kaydırağı Çelik Konstrüksiyon",
-      "path": "projects/2026/130-aquacity-poprad"
+      "path": "projects/2026/130-aquacity-poprad",
+      "viewerUrl": "https://inanaycan-code.github.io/steel-3d-viewer/?p=2026-130-aquacity-poprad",
+      "pdfUrl": "https://inanaycan-code.github.io/steel-3d-viewer/projects/2026/130-aquacity-poprad/installation.pdf",
+      "updatedAt": "2026-12-14T07:20:00Z"
     }
   ]
 }
