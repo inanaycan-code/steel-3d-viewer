@@ -904,6 +904,15 @@ const MAT_ENV_ROOF = new THREE.MeshStandardMaterial({
   side: THREE.DoubleSide
 });
 
+const MAT_GRP = new THREE.MeshStandardMaterial({
+  color: new THREE.Color(0x6c757d), // Composite GRP platform & stair grating
+  normalMap: concreteMaps.normalMap,
+  normalScale: new THREE.Vector2(0.45, 0.45),
+  metalness: 0.08,
+  roughness: 0.72,
+  side: THREE.DoubleSide
+});
+
 // Realistic glossy white marine/sanitary silicone sealant bead (no artificial neon glow)
 const MAT_SILICONE_BEAD = new THREE.MeshPhysicalMaterial({
   color: new THREE.Color(0xf6f8fa),
@@ -980,7 +989,7 @@ async function initApp() {
   } catch (e) {
     catalog = { defaultProject: '2026-130-aquacity-poprad', projects: [{ id: '2026-130-aquacity-poprad', name: 'AquaCity Poprad', year: 2026, path: 'projects/2026/130-aquacity-poprad' }] };
   }
-  const pid = params.get('p') || catalog.defaultProject;
+  const pid = params.get('p') || params.get('project') || catalog.defaultProject;
   const proj = catalog.projects.find(x => x.id === pid) || catalog.projects[0];
   renderProjectList(catalog.projects, proj.id);
   await loadProject(proj);
@@ -1004,8 +1013,13 @@ async function loadProject(proj) {
   const metaRes = await fetch(`./${proj.path}/meta.json`);
   projectMeta = await metaRes.json();
 
+  document.title = `${projectMeta.project.title} — 3D Montaj & Cıvata Görüntüleyici`;
   document.getElementById('proj-title').textContent = projectMeta.project.title;
   document.getElementById('proj-sub').textContent = `${projectMeta.project.totalAssemblies} Kaynaklı Assembly · ${projectMeta.project.totalBolts} Gerçek Cıvata (${projectMeta.project.totalBoltGroups} Bağlantı)`;
+  if (projectMeta.project.defaultFinish && STEEL_FINISHES[projectMeta.project.defaultFinish]) {
+    currentFinish = projectMeta.project.defaultFinish;
+    document.querySelectorAll('[data-finish]').forEach(b => b.classList.toggle('active', b.dataset.finish === currentFinish));
+  }
 
   const gltf = await new Promise((resolve, reject) => {
     gltfLoader.load(`./${proj.path}/model.glb`, resolve, (xhr) => {
@@ -1031,6 +1045,7 @@ async function loadProject(proj) {
     const isSlide = pmeta?.kind === 'slide';
     const isEnvPool = pmeta?.kind === 'env_pool';
     const isEnvRoof = pmeta?.kind === 'env_roof';
+    const isGrp = pmeta?.kind === 'grp';
 
     // Generate real world-scale Box-Projected UVs so normal/roughness/color maps actually show!
     generateBoxUVs(obj.geometry, isBolt ? 14.0 : (isEnvPool ? 0.35 : 1.5));
@@ -1048,6 +1063,8 @@ async function loadProject(proj) {
       baseMat = MAT_ENV_POOL;
     } else if (isEnvRoof) {
       baseMat = MAT_ENV_ROOF;
+    } else if (isGrp) {
+      baseMat = MAT_GRP;
     }
     obj.material = baseMat.clone();
 
@@ -1113,11 +1130,24 @@ async function loadProject(proj) {
   if (box.isEmpty()) box.setFromObject(modelRoot);
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
   orbit.target.copy(center);
-  camera.position.set(center.x + size.x * 1.05, center.y + size.y * 0.55, center.z + size.z * 1.15);
+  camera.position.set(center.x + Math.max(size.x * 1.05, maxDim * 0.88), center.y + size.y * 0.25, center.z + Math.max(size.z * 1.15, maxDim * 0.98));
   orbit.update();
   window.__BOUNDS = { box, center, size };
   document.getElementById('proj-title').textContent = `${projectMeta.project.title} ▾`;
+  const hasSlides = slideList.length > 0;
+  const hasPool = [...partRecords.values()].some(r => r.meta?.kind === 'env_pool');
+  const hasRoof = [...partRecords.values()].some(r => r.meta?.kind === 'env_roof');
+  const btnSlide = document.getElementById('btn-play-slide');
+  const btnSeq = document.getElementById('btn-play-seq');
+  if (btnSlide) btnSlide.style.display = hasSlides ? '' : 'none';
+  if (btnSeq && !hasSlides) btnSeq.classList.add('primary');
+  const toggleVisibility = { slide: hasSlides, env_pool: hasPool, env_roof: hasRoof };
+  document.querySelectorAll('[data-layer]').forEach(row => {
+    const lk = row.dataset.layer;
+    if (lk in toggleVisibility) row.style.display = toggleVisibility[lk] ? '' : 'none';
+  });
   loaderEl.classList.add('hide');
   window.__WALKABLE_READY__ = true;
 }
@@ -1864,7 +1894,8 @@ document.addEventListener('fullscreenchange', () => {
 document.querySelectorAll('[data-view]').forEach(btn => {
   btn.onclick = () => {
     const b = window.__BOUNDS; if (!b) return; const c = b.center; const v = btn.dataset.view;
-    if (v === 'overview') flyCamera(new THREE.Vector3(c.x + b.size.x * 1.05, c.y + b.size.y * 0.55, c.z + b.size.z * 1.15), c);
+    const maxDim = Math.max(b.size.x, b.size.y, b.size.z);
+    if (v === 'overview') flyCamera(new THREE.Vector3(c.x + Math.max(b.size.x * 1.05, maxDim * 0.88), c.y + b.size.y * 0.25, c.z + Math.max(b.size.z * 1.15, maxDim * 0.98)), c);
     else if (v === 'floor') flyCamera(new THREE.Vector3(c.x + 6.5, 1.7, c.z + 7.2), new THREE.Vector3(c.x, 2.2, c.z));
     else if (v === 'platform') flyCamera(new THREE.Vector3(c.x + 1.4, 4.9, c.z + 2.8), new THREE.Vector3(c.x - 1.2, 4.3, c.z - 1.5));
     else if (v === 'roof') flyCamera(new THREE.Vector3(c.x + 4.5, b.box.max.y + 1.8, c.z + 5.0), new THREE.Vector3(c.x, b.box.max.y - 0.5, c.z));

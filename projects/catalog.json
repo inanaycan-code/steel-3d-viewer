@@ -14,6 +14,18 @@
       "viewerUrl": "https://inanaycan-code.github.io/steel-3d-viewer/?p=2026-130-aquacity-poprad",
       "pdfUrl": "https://inanaycan-code.github.io/steel-3d-viewer/projects/2026/130-aquacity-poprad/installation.pdf",
       "updatedAt": "2026-12-14T07:20:00Z"
+    },
+    {
+      "id": "2026-38-aurora-oriental-plt02",
+      "year": 2026,
+      "code": "P-2026-38",
+      "name": "Aurora Oriental Resort — Platform 02",
+      "location": "Aurora Oriental Resort",
+      "keywords": ["aurora", "oriental", "resort", "p-2026-38", "2026-38", "plt 02", "platform 02"],
+      "category": "Çelik Merdiven & Platform Kulesi",
+      "path": "projects/2026/38-aurora-oriental-plt02",
+      "viewerUrl": "https://inanaycan-code.github.io/steel-3d-viewer/?p=2026-38-aurora-oriental-plt02",
+      "updatedAt": "2026-12-24T14:20:00Z"
     }
   ]
 }
